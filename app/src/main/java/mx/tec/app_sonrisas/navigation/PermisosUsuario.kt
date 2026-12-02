@@ -13,14 +13,15 @@ fun esDirector(usuario: Usuario?): Boolean =
     usuario?.roleId == NivelUsuario.DIRECTOR
 
 fun destinoInicialPara(usuario: Usuario?): String =
-    if (esDirector(usuario)) {
-        Pantalla.CoberturaDirector.route
-    } else {
-        Pantalla.Inicio.route
+    when {
+        usuario?.roleId == NivelUsuario.EMPLEADO -> Pantalla.AsistenciaEmpleado.route
+        esDirector(usuario) -> Pantalla.CoberturaDirector.route
+        else -> Pantalla.Inicio.route
     }
 
 fun obtenerBarraInferior(usuario: Usuario?): List<Pantalla> =
     when (usuario?.roleId) {
+        NivelUsuario.EMPLEADO -> listOf(Pantalla.AsistenciaEmpleado, Pantalla.Capacitaciones)
         NivelUsuario.DIRECTOR -> listOf(
             Pantalla.CoberturaDirector,
             Pantalla.ReporteDirector,
@@ -41,26 +42,12 @@ fun obtenerBarraInferior(usuario: Usuario?): List<Pantalla> =
     }
 
 fun obtenerMenuLateral(usuario: Usuario?): List<Pantalla> {
-    val id = usuario?.roleId ?: NivelUsuario.EMPLEADO
-    if (id == NivelUsuario.DIRECTOR) {
-        return listOf(
-            Pantalla.Configuracion,
-            Pantalla.AcercaDe,
+    val opciones = when (usuario?.roleId) {
+        NivelUsuario.RESPONSABLE -> listOf(
+            Pantalla.Empleados, Pantalla.Capacitaciones, Pantalla.Coordinadores, Pantalla.Salas,
         )
+        NivelUsuario.COORDINADOR -> listOf(Pantalla.Empleados, Pantalla.Capacitaciones)
+        else -> emptyList()
     }
-
-    val opciones = mutableListOf<Pantalla>()
-
-    if (id <= NivelUsuario.COORDINADOR) {
-        opciones.add(Pantalla.Empleados)
-        opciones.add(Pantalla.Capacitaciones)
-    }
-    if (id <= NivelUsuario.RESPONSABLE) {
-        opciones.add(Pantalla.Coordinadores)
-        opciones.add(Pantalla.Salas)
-    }
-
-    opciones.add(Pantalla.Configuracion)
-    opciones.add(Pantalla.AcercaDe)
-    return opciones
+    return opciones + listOf(Pantalla.Configuracion, Pantalla.AcercaDe)
 }

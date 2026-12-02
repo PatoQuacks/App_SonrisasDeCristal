@@ -37,6 +37,7 @@ sealed class Pantalla(val route: String, val titulo: String, val icono: ImageVec
     // Barra inferior (bottom navigation)
     data object Inicio : Pantalla("inicio", "Inicio", Icons.Filled.Home)
     data object Asistencia : Pantalla("asistencia", "Asistencia", Icons.Filled.CheckCircle)
+    data object AsistenciaEmpleado : Pantalla("asistencia_empleado", "Asistencia", Icons.Filled.DateRange)
     data object Capacitaciones : Pantalla("capacitaciones", "Capacitaciones", Icons.Filled.DateRange)
     data object Incidencias : Pantalla("incidencias", "Incidencias", Icons.Filled.Warning)
 
@@ -66,6 +67,7 @@ sealed class Pantalla(val route: String, val titulo: String, val icono: ImageVec
 val pantallasBarraInferior = listOf(
     Pantalla.Inicio,
     Pantalla.Asistencia,
+    Pantalla.AsistenciaEmpleado,
     Pantalla.Capacitaciones,
     Pantalla.Incidencias,
 )

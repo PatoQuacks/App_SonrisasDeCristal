@@ -16,8 +16,9 @@ import javax.net.ssl.X509TrustManager
 object RetrofitClient {
 
     // URL de la API en VM (siempre con "/" al final).
-    private const val BASE_URL = "https://10.14.255.121:8000/"
 
+    // private const val BASE_URL = "https://10.14.255.121:8000/"
+    private const val BASE_URL = "https://10.0.2.2:8000/"
     // Si la API agrega campos nuevos, la app no truena.
     private val json = Json { ignoreUnknownKeys = true }
 

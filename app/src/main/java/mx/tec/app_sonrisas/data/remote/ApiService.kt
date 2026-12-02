@@ -1,7 +1,13 @@
 package mx.tec.app_sonrisas.data.remote
+
+import kotlinx.serialization.json.JsonObject
+import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
+import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
+import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
+import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
 import retrofit2.Response
 import retrofit2.http.Body
@@ -9,6 +15,7 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 // Las rutas de la API que usa la app.
 interface ApiService {
@@ -20,6 +27,34 @@ interface ApiService {
     // Protegida: hay que mandar "Bearer <token>"
     @GET("session")
     suspend fun perfil(@Header("Authorization") auth: String): ApiResponse<PerfilData>
+
+    @GET("employee/me/schedule")
+    suspend fun turnoPersonal(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<TurnoPersonalResponse>
+
+    @GET("attendance/me")
+    suspend fun asistenciaPersonal(
+        @Header("Authorization") auth: String,
+        @Query("date") fecha: String? = null,
+    ): ApiResponse<AsistenciaPersonalResponse>
+
+    @POST("attendance/me")
+    suspend fun registrarEntradaPersonal(
+        @Header("Authorization") auth: String,
+        @Body datos: JsonObject,
+    ): ApiResponse<RegistroPersonalResponse>
+
+    @POST("attendance/me/exit")
+    suspend fun registrarSalidaPersonal(
+        @Header("Authorization") auth: String,
+        @Body datos: JsonObject,
+    ): ApiResponse<RegistroPersonalResponse>
+
+    @GET("capacitation")
+    suspend fun catalogoCapacitaciones(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<CapacitacionesEmpleadoResponse>
 
     // Protegida: busca un usuario por su correo.
     //   200 -> el usuario ya existe
