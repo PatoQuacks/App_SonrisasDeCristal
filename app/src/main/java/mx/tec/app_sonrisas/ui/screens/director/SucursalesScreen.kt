@@ -41,33 +41,6 @@ fun SucursalesScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // --- ENCABEZADO SUPERIOR (Solo botones de navegación) ---
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.secondary)
-                .padding(vertical = 16.dp, horizontal = 8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                Button(
-                    onClick = { /* Ya estamos en Cobertura/Sucursales */ },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text(text = "Resumen de Cobertura", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
-                }
-                Button(
-                    onClick = { onNavigateToReportes() },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.3f)),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-                    Text(text = "Reportes", color = Color.White)
-                }
-            }
-        }
 
         // --- CUERPO PRINCIPAL (LISTA) ---
         Column(
