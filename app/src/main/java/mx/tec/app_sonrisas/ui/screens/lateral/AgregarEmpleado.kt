@@ -52,12 +52,14 @@ fun AgregarEmpleadoScreen(
     token: String?,
     tiposDePersonal: List<String>,
     salas: Map<Int, String>,
+    cargandoSalas: Boolean,
+    errorSalas: String?,
     horarios: Map<Int, String>,
     correosRegistrados: Set<String>,
     onCancelar: () -> Unit,
     onEmpleadoAgregado: (NuevoEmpleado) -> Unit,
-    // Se usa cuando todavía no hay salas registradas.
-    onAgregarSala: () -> Unit = {},
+    onReintentarSalas: () -> Unit,
+    onAgregarSala: (() -> Unit)?,
     viewModel: AgregarEmpleadoViewModel = viewModel(),
 ) {
     // Datos del empleado (rememberSaveable: no se pierden al girar el teléfono).
@@ -77,7 +79,8 @@ fun AgregarEmpleadoScreen(
 
     val errorNombre = if (nombre.isBlank()) "Escribe el nombre completo" else null
     val errorTipo = if (tipo == null) "Elige el tipo de personal" else null
-    val errorSala = if (salaId == null) "Elige la sala" else null
+    val salaSeleccionada = salaId?.takeIf { it in salas }
+    val errorSala = if (salaSeleccionada == null) "Elige la sala" else null
     val errorHorario = if (horarioId == null) "Elige el turno" else null
     // El usuario puede ser cualquier nombre (sin espacios); solo se pide que no esté vacío.
     val errorCorreo = if (correo.isBlank()) "Escribe el nombre de usuario del empleado" else null
@@ -138,22 +141,32 @@ fun AgregarEmpleadoScreen(
                 error = errorTipo.siSeMuestra(mostrarErrores),
                 habilitado = habilitado,
             )
-            // Solo aparecen las salas que se han registrado en "Agregar sala".
             if (salas.isEmpty()) {
                 SinSalasRegistradas(
+                    mensaje = when {
+                        cargandoSalas -> "Cargando salas…"
+                        errorSalas != null -> errorSalas
+                        else -> "Todavía no hay salas registradas."
+                    },
                     error = errorSala.siSeMuestra(mostrarErrores),
-                    habilitado = habilitado,
-                    onAgregarSala = onAgregarSala,
                 )
             } else {
                 SelectorDesplegable(
                     etiqueta = "Sala asignada",
                     opciones = salas.values.toList(),
-                    seleccion = salaId?.let { salas[it] }.orEmpty(),
+                    seleccion = salaSeleccionada?.let { salas[it] }.orEmpty(),
                     onSeleccion = { salaId = salas.idDe(it) },
                     error = errorSala.siSeMuestra(mostrarErrores),
                     habilitado = habilitado,
                 )
+            }
+            if (errorSalas != null) {
+                TextButton(onClick = onReintentarSalas, enabled = habilitado) { Text("Reintentar salas") }
+            }
+            if (onAgregarSala != null) {
+                OutlinedButton(onClick = onAgregarSala, enabled = habilitado) {
+                    Text("+ Agregar sala")
+                }
             }
         }
 
@@ -220,7 +233,7 @@ fun AgregarEmpleadoScreen(
                                 nombre = nombre.trim(),
                                 correo = correo.lowercase(),
                                 occupation = tipo!!,
-                                roomId = salaId!!,
+                                roomId = salaSeleccionada!!,
                                 scheduleId = horarioId!!,
                             ),
                             correosRegistrados = correosRegistrados,
@@ -253,12 +266,10 @@ fun AgregarEmpleadoScreen(
     }
 }
 
-// "Sala asignada" cuando la sucursal todavía no tiene salas: avisa y ofrece crear una.
 @Composable
 private fun SinSalasRegistradas(
+    mensaje: String,
     error: String?,
-    habilitado: Boolean,
-    onAgregarSala: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
@@ -267,13 +278,10 @@ private fun SinSalasRegistradas(
             color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
         Text(
-            text = "Todavía no hay salas registradas. Agrega una sala para poder asignarla.",
+            text = mensaje,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(onClick = onAgregarSala, enabled = habilitado) {
-            Text("+ Agregar sala")
-        }
         error?.let { mensaje ->
             Text(
                 text = mensaje,

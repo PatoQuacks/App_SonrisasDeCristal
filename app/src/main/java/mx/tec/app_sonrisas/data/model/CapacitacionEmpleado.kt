@@ -17,6 +17,7 @@ data class CapacitacionEmpleado(
     @SerialName("description") val descripcion: String,
     @SerialName("starts_at") val inicio: String? = null,
     @SerialName("due_at") val vencimiento: String? = null,
+    @SerialName("subsidiary_id") val sucursalId: Int? = null,
 ) {
     @Transient
     val fechaInicio: LocalDate? = inicio?.let(LocalDate::parse)

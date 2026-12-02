@@ -6,11 +6,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
-import mx.tec.app_sonrisas.data.model.Capacitacion
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.Sala
 import mx.tec.app_sonrisas.data.repository.EmpleadoRepository
 import mx.tec.app_sonrisas.navigation.NivelUsuario
+import retrofit2.HttpException
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -74,26 +78,87 @@ class PersonalViewModel(
     val tiposDePersonal = repository.getTiposDePersonal()
     val horarios = repository.getHorarios()
 
-    // Salas de la sucursal. Solo aparecen las que se agregan con "Agregar sala".
-    var salas: List<Sala> by mutableStateOf(repository.getSalas())
+    var salas by mutableStateOf(emptyList<Sala>())
         private set
+    var cargandoSalas by mutableStateOf(true)
+        private set
+    var errorSalas by mutableStateOf<String?>(null)
+        private set
+    var guardandoSala by mutableStateOf(false)
+        private set
+    var errorSala by mutableStateOf<String?>(null)
+        private set
+
+    private var consultaSalas: Job? = null
 
     // id -> nombre, para la lista "Sala asignada" de Agregar empleado.
     val nombresSalas: Map<Int, String>
         get() = salas.associate { it.id to it.nombre }
 
-    fun existeSala(nombre: String): Boolean {
-        return salas.any { it.nombre.equals(nombre.trim(), ignoreCase = true) }
+    fun cargarSalas(token: String?) {
+        consultaSalas?.cancel()
+        if (token.isNullOrBlank()) {
+            salas = emptyList()
+            cargandoSalas = false
+            errorSalas = "Vuelve a iniciar sesión para consultar las salas."
+            return
+        }
+
+        cargandoSalas = true
+        errorSalas = null
+        consultaSalas = viewModelScope.launch {
+            try {
+                salas = repository.listarSalas(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorSalas = when ((e as? HttpException)?.code()) {
+                    401 -> "Tu sesión venció. Vuelve a iniciar sesión."
+                    403 -> "Tu cuenta no tiene permiso para consultar las salas."
+                    else -> "No se pudieron cargar las salas."
+                }
+            }
+            cargandoSalas = false
+        }
     }
 
-    fun agregarSala(nombre: String, personalMinimo: Int, coordinador: String) {
-        salas = salas + Sala(
-            id = (salas.maxOfOrNull { it.id } ?: 0) + 1,
-            nombre = nombre.trim(),
-            personalMinimo = personalMinimo,
-            sucursalId = ID_SUCURSAL_SAN_PEDRO,
-            coordinadorEncargado = coordinador,
-        )
+    fun limpiarErrorSala() {
+        errorSala = null
+    }
+
+    fun agregarSala(token: String?, nombre: String, personalMinimo: Int, onGuardada: () -> Unit) {
+        if (guardandoSala) return
+        if (token.isNullOrBlank()) {
+            errorSala = "Vuelve a iniciar sesión para guardar la sala."
+            return
+        }
+
+        guardandoSala = true
+        errorSala = null
+        viewModelScope.launch {
+            val sala = try {
+                repository.crearSala(token, nombre, personalMinimo)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorSala = when ((e as? HttpException)?.code()) {
+                    400 -> "Revisa el nombre y el personal mínimo."
+                    401 -> "Tu sesión venció. Vuelve a iniciar sesión."
+                    403 -> "Tu cuenta no tiene permiso para crear salas."
+                    404 -> "No se encontró la sucursal."
+                    409 -> "Ya existe una sala con ese nombre en tu sucursal."
+                    else -> "No se pudo confirmar que la sala se guardó."
+                }
+                null
+            } finally {
+                guardandoSala = false
+            }
+            if (sala != null) {
+                salas = salas.filterNot { it.id == sala.id } + sala
+                cargarSalas(token)
+                onGuardada()
+            }
+        }
     }
 
     // Nombre del último empleado dado de alta; Empleados muestra el aviso mientras no sea null.
@@ -118,10 +183,6 @@ class PersonalViewModel(
         )
         // Va al inicio de la lista para que se vea en cuanto se regresa a Empleados.
         empleados = listOf(empleado) + empleados
-        // El ID del empleado se guarda también en su sala (Employee.room_id).
-        salas = salas.map { sala ->
-            if (sala.id == empleado.roomId) sala.copy(empleadosIds = sala.empleadosIds + empleado.id) else sala
-        }
         empleadoRecienAgregado = nuevo.nombre
     }
 
@@ -129,29 +190,13 @@ class PersonalViewModel(
         empleadoRecienAgregado = null
     }
 
-    // Da de baja a un empleado: sale de la lista, de su sala, de la asistencia y salidas
-    // guardadas y de las capacitaciones asignadas. Sus incidencias se conservan como historial
+    // Da de baja a un empleado: sale de la lista, de la asistencia y salidas
+    // guardadas. Sus incidencias se conservan como historial
     // (Incidencias muestra "Empleado #id" cuando la persona ya no está en la lista).
     fun eliminarEmpleado(id: Int) {
         empleados = empleados.filterNot { it.id == id }
-        salas = salas.map { sala ->
-            if (id in sala.empleadosIds) sala.copy(empleadosIds = sala.empleadosIds - id) else sala
-        }
         asistenciasPorFecha = asistenciasPorFecha.mapValues { (_, registros) -> registros - id }
         salidasPorFecha = salidasPorFecha.mapValues { (_, salidas) -> salidas - id }
-        capacitaciones = capacitaciones.map { it.copy(empleadosAsignados = it.empleadosAsignados - id) }
-    }
-
-    var capacitaciones by mutableStateOf(emptyList<Capacitacion>())
-        private set
-
-    fun agregarCapacitacion(nombre: String, fechaVencimiento: LocalDate) {
-        val empleadosAsignados = empleados
-            .filter { it.subsidiaryId == ID_SUCURSAL_SAN_PEDRO }
-            .map { it.id }
-            .toSet()
-        capacitaciones = listOf(Capacitacion(nombre.trim(), fechaVencimiento, empleadosAsignados)) +
-            capacitaciones
     }
 
     private var asistenciasPorFecha by mutableStateOf(
