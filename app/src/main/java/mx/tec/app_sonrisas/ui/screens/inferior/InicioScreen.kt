@@ -1,6 +1,5 @@
 package mx.tec.app_sonrisas.ui.screens.inferior
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
@@ -56,7 +53,6 @@ fun InicioScreen(
     onVerAusencias: () -> Unit = {},
     onVerCapacitaciones: () -> Unit = {},
 ) {
-    val contexto = LocalContext.current
     val fechaHoy = LocalDate.now()
         .format(formatoFechaInicio)
         .replaceFirstChar { it.titlecase(espanolMexico) }
@@ -66,15 +62,7 @@ fun InicioScreen(
     val sinRegistro = (resumen.totalEmpleados - resumen.registrados).coerceAtLeast(0)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        EncabezadoPantalla(texto = plantel) {
-            Button(
-                onClick = {
-                    Toast.makeText(contexto, "Reporte descargado (demostración)", Toast.LENGTH_SHORT).show()
-                },
-            ) {
-                Text("Descargar reporte")
-            }
-        }
+        EncabezadoPantalla(texto = plantel)
 
         Column(
             modifier = Modifier
