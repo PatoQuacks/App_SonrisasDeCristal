@@ -23,6 +23,10 @@ import java.time.temporal.TemporalAdjusters
 
 private const val ID_SUCURSAL_SAN_PEDRO = 1
 
+// Plantilla fija del turno matutino que muestra Inicio (hardcodeada para la demo).
+private const val ID_TURNO_MATUTINO = 1
+private const val EMPLEADOS_TURNO_MATUTINO = 11
+
 enum class EstadoAsistencia(val letra: String, val etiqueta: String) {
     Presente("P", "Presente"),
     Tardanza("T", "Tardanza"),
@@ -252,12 +256,17 @@ class PersonalViewModel(
         val idsTurno = (horarios.keys + empleados.mapNotNull { it.scheduleId }).distinct()
         val turnos = idsTurno.map { idTurno ->
             val delTurno = empleados.filter { it.scheduleId == idTurno }
+            // El matutino siempre muestra 11 empleados; los demás turnos, los que haya.
+            val total = if (idTurno == ID_TURNO_MATUTINO) EMPLEADOS_TURNO_MATUTINO else delTurno.size
             ResumenTurno(
                 nombre = horarios[idTurno] ?: "Turno $idTurno",
-                presentes = delTurno.count { it.id in llegaron },
-                total = delTurno.size,
+                presentes = delTurno.count { it.id in llegaron }.coerceAtMost(total),
+                total = total,
             )
         }
+        // El total de empleados es la suma de los turnos (con el matutino fijo en 11),
+        // más quien no tenga turno asignado.
+        val totalEmpleados = turnos.sumOf { it.total } + empleados.count { it.scheduleId == null }
 
         // "Esta semana" = de hoy al domingo.
         val domingo = fecha.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
@@ -265,7 +274,7 @@ class PersonalViewModel(
             presentes = cuantos(EstadoAsistencia.Presente),
             tardanzas = cuantos(EstadoAsistencia.Tardanza),
             ausentes = cuantos(EstadoAsistencia.Ausente),
-            totalEmpleados = empleados.size,
+            totalEmpleados = totalEmpleados,
             turnos = turnos,
             ausenciasSinJustificar = registros.values.count {
                 it.estado == EstadoAsistencia.Ausente && it.motivo.isBlank()
