@@ -3,14 +3,14 @@ package mx.tec.app_sonrisas.navigation
 import mx.tec.app_sonrisas.data.remote.Usuario
 
 object NivelUsuario {
-    const val DIRECTOR = 1
-    const val RESPONSABLE = 2
-    const val COORDINADOR = 3
-    const val EMPLEADO = 4
+    const val EMPLEADO = 1
+    const val COORDINADOR = 2
+    const val RESPONSABLE = 3
+    const val DIRECTOR = 4
 }
 
 fun esDirector(usuario: Usuario?): Boolean =
-    usuario?.id == NivelUsuario.DIRECTOR
+    usuario?.roleId == NivelUsuario.DIRECTOR
 
 fun destinoInicialPara(usuario: Usuario?): String =
     if (esDirector(usuario)) {
@@ -20,7 +20,7 @@ fun destinoInicialPara(usuario: Usuario?): String =
     }
 
 fun obtenerBarraInferior(usuario: Usuario?): List<Pantalla> =
-    when (usuario?.id) {
+    when (usuario?.roleId) {
         NivelUsuario.DIRECTOR -> listOf(
             Pantalla.CoberturaDirector,
             Pantalla.ReporteDirector,
@@ -41,7 +41,7 @@ fun obtenerBarraInferior(usuario: Usuario?): List<Pantalla> =
     }
 
 fun obtenerMenuLateral(usuario: Usuario?): List<Pantalla> {
-    val id = usuario?.id ?: NivelUsuario.EMPLEADO
+    val id = usuario?.roleId ?: NivelUsuario.EMPLEADO
     if (id == NivelUsuario.DIRECTOR) {
         return listOf(
             Pantalla.Configuracion,

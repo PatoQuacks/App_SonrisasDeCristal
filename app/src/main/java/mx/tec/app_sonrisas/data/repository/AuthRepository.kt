@@ -4,6 +4,7 @@ import mx.tec.app_sonrisas.data.remote.ApiService
 import mx.tec.app_sonrisas.data.remote.LoginRequest
 import mx.tec.app_sonrisas.data.remote.RetrofitClient
 import mx.tec.app_sonrisas.data.remote.Usuario
+import mx.tec.app_sonrisas.data.remote.toUsuario
 
 // Habla el idioma de la app: "inicia sesión", "dame mi perfil".
 // El ViewModel no sabe de URLs, headers ni del prefijo "Bearer".
@@ -11,8 +12,8 @@ class AuthRepository(
     private val api: ApiService = RetrofitClient.api,
 ) {
     suspend fun iniciarSesion(correo: String, password: String): String =
-        api.login(LoginRequest(correo, password)).token
+        api.login(LoginRequest(correo, password)).data.accessToken
 
     suspend fun obtenerPerfil(token: String): Usuario =
-        api.perfil("Bearer $token")
+        api.perfil("Bearer $token").data.toUsuario()
 }

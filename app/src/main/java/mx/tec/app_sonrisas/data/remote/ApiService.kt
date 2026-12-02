@@ -11,12 +11,12 @@ import retrofit2.http.Path
 interface ApiService {
 
     // Pública: correo + password -> token
-    @POST("login")
-    suspend fun login(@Body datos: LoginRequest): LoginResponse
+    @POST("session")
+    suspend fun login(@Body datos: LoginRequest): ApiResponse<LoginDataResponse>
 
     // Protegida: hay que mandar "Bearer <token>"
-    @GET("perfil")
-    suspend fun perfil(@Header("Authorization") auth: String): Usuario
+    @GET("session")
+    suspend fun perfil(@Header("Authorization") auth: String): ApiResponse<PerfilData>
 
     // Protegida: busca un usuario por su correo.
     //   200 -> el usuario ya existe
