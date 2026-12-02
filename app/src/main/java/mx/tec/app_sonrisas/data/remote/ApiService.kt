@@ -3,10 +3,13 @@ package mx.tec.app_sonrisas.data.remote
 import kotlinx.serialization.json.JsonObject
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
+import mx.tec.app_sonrisas.data.model.CrearSalaRequest
+import mx.tec.app_sonrisas.data.model.CrearSalaResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
 import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
+import mx.tec.app_sonrisas.data.model.SalasResponse
 import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
 import retrofit2.Response
@@ -55,6 +58,15 @@ interface ApiService {
     suspend fun catalogoCapacitaciones(
         @Header("Authorization") auth: String,
     ): ApiResponse<CapacitacionesEmpleadoResponse>
+
+    @GET("room")
+    suspend fun listarSalas(@Header("Authorization") auth: String): ApiResponse<SalasResponse>
+
+    @POST("room")
+    suspend fun crearSala(
+        @Header("Authorization") auth: String,
+        @Body sala: CrearSalaRequest,
+    ): ApiResponse<CrearSalaResponse>
 
     // Protegida: busca un usuario por su correo.
     //   200 -> el usuario ya existe

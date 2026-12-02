@@ -1,7 +1,10 @@
 package mx.tec.app_sonrisas.navigation
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,6 +51,7 @@ fun PrincipalNavHost(
     // Datos compartidos por las pantallas del Responsable (coordinadores, permisos...).
     val responsable: ResponsableViewModel = viewModel()
     val empleado = usuario?.takeIf { it.roleId == NivelUsuario.EMPLEADO }
+    val puedeCrearSala = usuario?.roleId == NivelUsuario.RESPONSABLE
 
     NavHost(
         navController = navController,
@@ -177,10 +181,14 @@ fun PrincipalNavHost(
             )
         }
         composable(Pantalla.Salas.route) {
+            LaunchedEffect(token) { personal.cargarSalas(token) }
             SalasScreen(
                 salas = personal.salas,
-                empleados = personal.empleados,
-                plantel = responsable.plantel,
+                cargando = personal.cargandoSalas,
+                error = personal.errorSalas,
+                puedeAgregar = puedeCrearSala,
+                onReintentar = { personal.cargarSalas(token) },
+                plantel = usuario?.sucursal?.nombre.orEmpty(),
             )
         }
         composable(Pantalla.PermisosCoordinadores.route) {
@@ -197,10 +205,18 @@ fun PrincipalNavHost(
             )
         }
         composable(Pantalla.AgregarEmpleado.route) {
+            LaunchedEffect(token) { personal.cargarSalas(token) }
+            val abrirAgregarSala: (() -> Unit)? = if (puedeCrearSala) {
+                { navController.navigate(Pantalla.AgregarSala.route) { launchSingleTop = true } }
+            } else {
+                null
+            }
             AgregarEmpleadoScreen(
                 token = token,
                 tiposDePersonal = personal.tiposDePersonal,
                 salas = personal.nombresSalas,
+                cargandoSalas = personal.cargandoSalas,
+                errorSalas = personal.errorSalas,
                 horarios = personal.horarios,
                 correosRegistrados = personal.correosRegistrados,
                 onCancelar = { navController.popBackStack() },
@@ -208,27 +224,29 @@ fun PrincipalNavHost(
                     personal.agregarEmpleado(nuevo)
                     navController.regresarA(Pantalla.Empleados)
                 },
-                onAgregarSala = {
-                    navController.navigate(Pantalla.AgregarSala.route) { launchSingleTop = true }
-                },
+                onReintentarSalas = { personal.cargarSalas(token) },
+                onAgregarSala = abrirAgregarSala,
             )
         }
-        composable(Pantalla.AgregarSala.route) {
-            AgregarSalaScreen(
-                coordinadores = responsable.coordinadores.map { it.nombre },
-                nombreRepetido = personal::existeSala,
-                onGuardar = { nombre, personalMinimo, coordinador ->
-                    personal.agregarSala(nombre, personalMinimo, coordinador)
-                    // Si se abrió desde Agregar empleado, regresa ahí (la sala nueva ya aparece
-                    // en "Sala asignada"); si no, regresa a Salas.
-                    val anterior = navController.previousBackStackEntry?.destination?.route
-                    if (anterior == Pantalla.AgregarEmpleado.route) {
-                        navController.popBackStack()
-                    } else {
-                        navController.regresarA(Pantalla.Salas)
-                    }
-                },
-            )
+        if (puedeCrearSala) {
+            composable(Pantalla.AgregarSala.route) { entrada ->
+                val contexto = LocalContext.current.applicationContext
+                LaunchedEffect(Unit) { personal.limpiarErrorSala() }
+                AgregarSalaScreen(
+                    sucursal = usuario.sucursal?.nombre,
+                    guardando = personal.guardandoSala,
+                    errorApi = personal.errorSala,
+                    onEditar = personal::limpiarErrorSala,
+                    onGuardar = { nombre, personalMinimo ->
+                        personal.agregarSala(token, nombre, personalMinimo) {
+                            if (navController.currentBackStackEntry == entrada) {
+                                Toast.makeText(contexto, "Sala guardada", Toast.LENGTH_SHORT).show()
+                                navController.popBackStack()
+                            }
+                        }
+                    },
+                )
+            }
         }
         // --Vistas de director--
         composable(Pantalla.ReporteDirector.route) {
