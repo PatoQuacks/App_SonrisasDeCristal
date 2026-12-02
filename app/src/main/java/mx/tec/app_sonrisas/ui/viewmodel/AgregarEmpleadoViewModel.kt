@@ -20,7 +20,7 @@ data class NuevoEmpleado(
     val nombre: String,
     val correo: String,
     // Tipo de personal elegido (va a Employee.occupation).
-    val ocupacion: String,
+    val occupation: String,
     val roomId: Int,
     val scheduleId: Int,
 )

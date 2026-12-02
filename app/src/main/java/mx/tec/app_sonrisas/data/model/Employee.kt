@@ -16,7 +16,7 @@ data class Employee(
     val email: String,
     // Tipo de trabajo que hace el empleado (Asistente, Educadora, Cocina...).
     // Es null para director, responsable y coordinador: ellos no tienen esta etiqueta.
-    val occupation: String? = null,
+    @SerialName("personnel_type") val occupation: String? = null,
 )
 
 // Lo que se muestra entre paréntesis junto al nombre: su tipo de personal si lo tiene;

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import mx.tec.app_sonrisas.data.model.Capacitacion
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.Sala
@@ -39,8 +41,30 @@ data class RegistroIncidencia(
 class PersonalViewModel(
     private val repository: EmpleadoRepository = EmpleadoRepository(),
 ) : ViewModel() {
-    var empleados: List<Employee> by mutableStateOf(repository.getEmpleados())
+    var empleados: List<Employee> by mutableStateOf(emptyList())
         private set
+
+    var cargandoEmpleados by mutableStateOf(false)
+        private set
+
+    var errorEmpleados by mutableStateOf<String?>(null)
+        private set
+
+    // Función para cargar los empleados cuando tengas el token de la sesión
+    fun cargarEmpleados(token: String) {
+        viewModelScope.launch {
+            cargandoEmpleados = true
+            errorEmpleados = null
+            try {
+                empleados = repository.getEmpleados(token)
+            } catch (e: Exception) {
+                android.util.Log.e("PersonalViewModel", "Error al cargar empleados", e)
+                errorEmpleados = e.localizedMessage ?: e.message ?: e.toString()
+            } finally {
+                cargandoEmpleados = false
+            }
+        }
+    }
 
     // Último ID de empleado usado. Los IDs no se reutilizan al eliminar a alguien, para que
     // un empleado nuevo no "herede" las incidencias o registros de uno que se dio de baja.
@@ -90,7 +114,7 @@ class PersonalViewModel(
             scheduleId = nuevo.scheduleId,
             name = nuevo.nombre,
             email = nuevo.correo,
-            occupation = nuevo.ocupacion,
+            occupation = nuevo.occupation,
         )
         // Va al inicio de la lista para que se vea en cuanto se regresa a Empleados.
         empleados = listOf(empleado) + empleados

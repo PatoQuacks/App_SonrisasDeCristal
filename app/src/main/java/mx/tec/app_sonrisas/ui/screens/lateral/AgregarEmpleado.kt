@@ -219,7 +219,7 @@ fun AgregarEmpleadoScreen(
                             nuevo = NuevoEmpleado(
                                 nombre = nombre.trim(),
                                 correo = correo.lowercase(),
-                                ocupacion = tipo!!,
+                                occupation = tipo!!,
                                 roomId = salaId!!,
                                 scheduleId = horarioId!!,
                             ),

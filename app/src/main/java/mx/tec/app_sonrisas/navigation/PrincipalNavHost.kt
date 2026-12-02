@@ -1,7 +1,14 @@
 package mx.tec.app_sonrisas.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -140,13 +147,42 @@ fun PrincipalNavHost(
 
         // Menú lateral
         composable(Pantalla.Empleados.route) {
-            EmpleadosScreen(
-                empleados = personal.empleados,
-                nombresRoles = personal.nombresRoles,
-                asistencia = personal.asistencia,
-                horarios = personal.horarios,
-                onEliminar = { empleado -> personal.eliminarEmpleado(empleado.id) },
-            )
+            // Se ejecuta automáticamente cada vez que el usuario navega e ingresa a esta pantalla
+            LaunchedEffect(token) {
+                if (token != null) {
+                    personal.cargarEmpleados(token)
+                }
+            }
+
+            // Mostrar indicador de carga mientras se obtienen los empleados de la API
+            if (personal.cargandoEmpleados) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (personal.errorEmpleados != null) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Text(
+                        text = "Error al cargar empleados:\n${personal.errorEmpleados}",
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            } else {
+                EmpleadosScreen(
+                    empleados = personal.empleados,
+                    nombresRoles = personal.nombresRoles,
+                    asistencia = personal.asistencia,
+                    horarios = personal.horarios,
+                    onEliminar = { empleado -> personal.eliminarEmpleado(empleado.id) },
+                )
+            }
+
             // Pop-up después de dar de alta a un empleado en "Agregar empleado".
             personal.empleadoRecienAgregado?.let { nombre ->
                 AvisoEmpleadoAgregado(

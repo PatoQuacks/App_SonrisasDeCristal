@@ -11,21 +11,8 @@ class EmpleadoRepository(
     private val api: ApiService = RetrofitClient.api,
 ) {
     // Datos de demostración. Los IDs y correos no corresponden al servidor.
-    fun getEmpleados(): List<Employee> {
-        val tipos = getTiposDePersonal()
-        return (1..10).map { id ->
-            Employee(
-                id = id,
-                subsidiaryId = 1,
-                // Sin sala asignada: la sucursal empieza sin salas.
-                roomId = null,
-                roleId = NivelUsuario.EMPLEADO,
-                scheduleId = 1,
-                name = "Nombre de Empleado",
-                email = "empleado$id@example.com",
-                occupation = tipos[(id - 1) % tipos.size],
-            )
-        }
+    suspend fun getEmpleados(token: String): List<Employee> {
+        return api.enlistarEmpleados("Bearer $token").data.employees
     }
 
     // Catálogos provisionales (id -> nombre). Sus IDs deben coincidir con los de la base de datos.

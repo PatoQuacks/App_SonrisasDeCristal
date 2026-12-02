@@ -3,6 +3,7 @@ package mx.tec.app_sonrisas.data.remote
 import kotlinx.serialization.json.JsonObject
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
+import mx.tec.app_sonrisas.data.model.EmployeesDataResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
@@ -66,4 +67,10 @@ interface ApiService {
         @Header("Authorization") auth: String,
         @Path("correo") correo: String,
     ): Response<Unit>
+
+    @GET("employee")
+    suspend fun enlistarEmpleados(
+        @Header("Authorization") auth: String,
+        @Query("role_id") roleId: Int = 1
+    ): ApiResponse<EmployeesDataResponse>
 }
