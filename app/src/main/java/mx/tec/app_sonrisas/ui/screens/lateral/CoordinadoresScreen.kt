@@ -56,9 +56,7 @@ fun CoordinadoresScreen(
     var mostrarIncidentes by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        EncabezadoPantalla(texto = "$nombreResponsable · Responsable de $plantel") {
-            Button(onClick = onAsignar) { Text("+ Asignar") }
-        }
+        EncabezadoPantalla(texto = "$nombreResponsable · Responsable de $plantel")
 
         Row(
             modifier = Modifier

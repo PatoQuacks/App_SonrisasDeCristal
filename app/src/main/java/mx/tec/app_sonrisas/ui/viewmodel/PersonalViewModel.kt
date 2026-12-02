@@ -10,15 +10,22 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import mx.tec.app_sonrisas.data.model.CapacitacionEmpleado
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.Sala
 import mx.tec.app_sonrisas.data.repository.EmpleadoRepository
 import mx.tec.app_sonrisas.navigation.NivelUsuario
 import retrofit2.HttpException
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.temporal.TemporalAdjusters
 
 private const val ID_SUCURSAL_SAN_PEDRO = 1
+
+// Plantilla fija del turno matutino que muestra Inicio (hardcodeada para la demo).
+private const val ID_TURNO_MATUTINO = 1
+private const val EMPLEADOS_TURNO_MATUTINO = 11
 
 enum class EstadoAsistencia(val letra: String, val etiqueta: String) {
     Presente("P", "Presente"),
@@ -40,6 +47,27 @@ data class RegistroIncidencia(
 ) {
     val tieneDatos: Boolean
         get() = tipo.isNotEmpty() || descripcion.isNotBlank() || empleadoId != null || fecha != null
+}
+
+// Un renglón de "Turnos de hoy" en Inicio: cuántos del turno llegaron y cuántos son.
+data class ResumenTurno(
+    val nombre: String,
+    val presentes: Int,
+    val total: Int,
+)
+
+// Los números de la pantalla Inicio, calculados con lo que se registra en la app.
+data class ResumenInicio(
+    val presentes: Int,
+    val tardanzas: Int,
+    val ausentes: Int,
+    val totalEmpleados: Int,
+    val turnos: List<ResumenTurno>,
+    val ausenciasSinJustificar: Int,
+    val capacitacionesPorVencer: Int,
+) {
+    // Empleados que ya tienen asistencia del día (presente, tardanza o ausencia).
+    val registrados: Int get() = presentes + tardanzas + ausentes
 }
 
 class PersonalViewModel(
@@ -199,15 +227,8 @@ class PersonalViewModel(
         salidasPorFecha = salidasPorFecha.mapValues { (_, salidas) -> salidas - id }
     }
 
-    private var asistenciasPorFecha by mutableStateOf(
-        mapOf(
-            LocalDate.now() to mapOf(
-                1 to RegistroAsistencia(EstadoAsistencia.Presente),
-                2 to RegistroAsistencia(EstadoAsistencia.Presente),
-                3 to RegistroAsistencia(EstadoAsistencia.Tardanza),
-            ),
-        ),
-    )
+    // La asistencia empieza vacía (Inicio en 0) y se llena con lo que se guarda en Asistencia.
+    private var asistenciasPorFecha by mutableStateOf<Map<LocalDate, Map<Int, RegistroAsistencia>>>(emptyMap())
 
     private var salidasPorFecha by mutableStateOf<Map<LocalDate, Map<Int, LocalDateTime>>>(emptyMap())
 
@@ -219,6 +240,50 @@ class PersonalViewModel(
 
     fun guardarIncidencias(registros: List<RegistroIncidencia>) {
         incidencias = registros.toList()
+    }
+
+    // Resumen para Inicio. Lee estados de Compose (empleados y asistencia), así que Inicio
+    // se vuelve a dibujar solo cuando cambian. Las capacitaciones llegan de CapacitacionesViewModel.
+    fun resumenDelDia(fecha: LocalDate, capacitaciones: List<CapacitacionEmpleado>): ResumenInicio {
+        val idsActuales = empleados.map { it.id }.toSet()
+        val registros = asistenciaDelDia(fecha).filterKeys { it in idsActuales }
+        fun cuantos(estado: EstadoAsistencia) = registros.values.count { it.estado == estado }
+
+        val llegaron = registros.filterValues {
+            it.estado == EstadoAsistencia.Presente || it.estado == EstadoAsistencia.Tardanza
+        }.keys
+        // Los turnos del catálogo y, si algún empleado tiene otro, también ese.
+        val idsTurno = (horarios.keys + empleados.mapNotNull { it.scheduleId }).distinct()
+        val turnos = idsTurno.map { idTurno ->
+            val delTurno = empleados.filter { it.scheduleId == idTurno }
+            // El matutino siempre muestra 11 empleados; los demás turnos, los que haya.
+            val total = if (idTurno == ID_TURNO_MATUTINO) EMPLEADOS_TURNO_MATUTINO else delTurno.size
+            ResumenTurno(
+                nombre = horarios[idTurno] ?: "Turno $idTurno",
+                presentes = delTurno.count { it.id in llegaron }.coerceAtMost(total),
+                total = total,
+            )
+        }
+        // El total de empleados es la suma de los turnos (con el matutino fijo en 11),
+        // más quien no tenga turno asignado.
+        val totalEmpleados = turnos.sumOf { it.total } + empleados.count { it.scheduleId == null }
+
+        // "Esta semana" = de hoy al domingo.
+        val domingo = fecha.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+        return ResumenInicio(
+            presentes = cuantos(EstadoAsistencia.Presente),
+            tardanzas = cuantos(EstadoAsistencia.Tardanza),
+            ausentes = cuantos(EstadoAsistencia.Ausente),
+            totalEmpleados = totalEmpleados,
+            turnos = turnos,
+            ausenciasSinJustificar = registros.values.count {
+                it.estado == EstadoAsistencia.Ausente && it.motivo.isBlank()
+            },
+            capacitacionesPorVencer = capacitaciones.count { capacitacion ->
+                val vence = capacitacion.fechaLimite
+                vence != null && !vence.isBefore(fecha) && !vence.isAfter(domingo)
+            },
+        )
     }
 
     fun asistenciaDelDia(fecha: LocalDate): Map<Int, RegistroAsistencia> {

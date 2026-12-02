@@ -28,8 +28,9 @@ class ResponsableViewModel : ViewModel() {
         Coordinador(
             nombre = "Patricio",
             area = "Turno matutino",
-            empleadosACargo = 13,
-            presentesHoy = 12,
+            // Matutino: 11 empleados (igual que en Inicio) y hoy asistieron todos.
+            empleadosACargo = 11,
+            presentesHoy = 11,
             incidentes = listOf(
                 "03 nov · Caída en el área de juegos",
                 "29 oct · Golpe leve durante una actividad",
@@ -39,15 +40,9 @@ class ResponsableViewModel : ViewModel() {
             nombre = "Valeria Méndez",
             area = "Turno vespertino",
             empleadosACargo = 8,
-            presentesHoy = 6,
+            // Vespertino: todavía no ha llegado nadie.
+            presentesHoy = 0,
             incidentes = listOf("30 oct · Material dañado en la sala"),
-        ),
-        Coordinador(
-            nombre = "Ricardo Salinas",
-            area = "Cocina y servicios",
-            empleadosACargo = 5,
-            presentesHoy = 5,
-            incidentes = emptyList(),
         ),
     )
 
@@ -85,11 +80,6 @@ class ResponsableViewModel : ViewModel() {
                 "Registrar incidencias",
                 "Justificar faltas y retardos",
                 "Editar turnos de su equipo",
-            ),
-            "Ricardo Salinas" to setOf(
-                "Ver listado de empleados",
-                "Tomar asistencia",
-                "Registrar incidencias",
             ),
         ),
     )
