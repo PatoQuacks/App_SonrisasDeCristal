@@ -8,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import mx.tec.app_sonrisas.data.model.Capacitacion
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.Sala
 import mx.tec.app_sonrisas.data.repository.EmpleadoRepository
@@ -168,25 +167,12 @@ class PersonalViewModel(
     }
 
     // Da de baja a un empleado: sale de la lista, de la asistencia y salidas
-    // guardadas y de las capacitaciones asignadas. Sus incidencias se conservan como historial
+    // guardadas. Sus incidencias se conservan como historial
     // (Incidencias muestra "Empleado #id" cuando la persona ya no está en la lista).
     fun eliminarEmpleado(id: Int) {
         empleados = empleados.filterNot { it.id == id }
         asistenciasPorFecha = asistenciasPorFecha.mapValues { (_, registros) -> registros - id }
         salidasPorFecha = salidasPorFecha.mapValues { (_, salidas) -> salidas - id }
-        capacitaciones = capacitaciones.map { it.copy(empleadosAsignados = it.empleadosAsignados - id) }
-    }
-
-    var capacitaciones by mutableStateOf(emptyList<Capacitacion>())
-        private set
-
-    fun agregarCapacitacion(nombre: String, fechaVencimiento: LocalDate) {
-        val empleadosAsignados = empleados
-            .filter { it.subsidiaryId == ID_SUCURSAL_SAN_PEDRO }
-            .map { it.id }
-            .toSet()
-        capacitaciones = listOf(Capacitacion(nombre.trim(), fechaVencimiento, empleadosAsignados)) +
-            capacitaciones
     }
 
     private var asistenciasPorFecha by mutableStateOf(
