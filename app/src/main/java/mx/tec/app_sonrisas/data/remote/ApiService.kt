@@ -1,7 +1,10 @@
 package mx.tec.app_sonrisas.data.remote
+import mx.tec.app_sonrisas.data.model.AsistenciaBatchRequest
+import mx.tec.app_sonrisas.data.model.EmployeesData
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
+import mx.tec.app_sonrisas.data.model.SchedulesData
 
 import retrofit2.Response
 import retrofit2.http.Body
@@ -30,5 +33,21 @@ interface ApiService {
     suspend fun buscarUsuario(
         @Header("Authorization") auth: String,
         @Path("correo") correo: String,
+    ): Response<Unit>
+
+    @GET("employee")
+    suspend fun obtenerEmpleados(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<EmployeesData>
+
+    @GET("schedule")
+    suspend fun obtenerHorarios(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<SchedulesData>
+
+    @POST("attendance")
+    suspend fun registrarAsistencia(
+        @Header("Authorization") auth: String,
+        @Body datos: AsistenciaBatchRequest,
     ): Response<Unit>
 }

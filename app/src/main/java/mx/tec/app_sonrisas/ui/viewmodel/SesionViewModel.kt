@@ -44,7 +44,7 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             try {
-                val usuario = repository.obtenerPerfil(prefs.token)
+                val usuario = repository.obtenerPerfil(prefs.token).copy(id=3)
                 _estado.update {
                     it.copy(
                         verificandoSesion = false,

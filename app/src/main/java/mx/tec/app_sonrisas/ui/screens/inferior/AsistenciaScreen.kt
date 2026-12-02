@@ -53,7 +53,11 @@ private val anchoColumna = 48.dp
 fun AsistenciaScreen(
     empleados: List<Employee>,
     nombresRoles: Map<Int, String>,
+    horarios: Map<Int, String> = emptyMap(),
     asistenciaGuardada: Map<Int, RegistroAsistencia>,
+    hayInternet: Boolean = true,
+    pendientesSync: Int = 0,
+    onSincronizar: () -> Unit = {},
     onCancelar: () -> Unit,
     onGuardar: (Map<Int, RegistroAsistencia>) -> Unit,
     onAbrirSalidas: (Map<Int, RegistroAsistencia>?) -> Unit,
@@ -141,6 +145,35 @@ fun AsistenciaScreen(
             }
         }
 
+        if (!hayInternet || pendientesSync > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colores.surfaceVariant)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = when {
+                        !hayInternet && pendientesSync > 0 ->
+                            "Sin conexión · $pendientesSync pendiente(s) en Room"
+                        !hayInternet ->
+                            "Modo sin conexión · Los registros se guardarán en el teléfono"
+                        else ->
+                            "$pendientesSync registro(s) pendiente(s) por sincronizar"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (hayInternet && pendientesSync > 0) {
+                    androidx.compose.material3.TextButton(onClick = onSincronizar) {
+                        Text("Sincronizar")
+                    }
+                }
+            }
+        }
+
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(empleados, key = { it.id }) { empleado ->
                 val empleadoId = empleado.id
@@ -150,8 +183,10 @@ fun AsistenciaScreen(
                         .padding(start = 12.dp, end = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val rol = empleado.roleName ?: nombresRoles[empleado.roleId] ?: "Sin rol asignado"
+                    val horario = horarios[empleado.scheduleId] ?: "Sin horario"
                     Text(
-                        text = "${empleado.name}\n(${empleado.puesto(nombresRoles)})",
+                        text = "${empleado.name}\n$rol · $horario",
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,

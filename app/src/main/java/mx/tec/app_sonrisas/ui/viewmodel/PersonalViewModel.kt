@@ -1,16 +1,29 @@
 package mx.tec.app_sonrisas.ui.viewmodel
 
+import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import mx.tec.app_sonrisas.data.local.AppDatabase
+import mx.tec.app_sonrisas.data.local.EmpleadoEntity
+import mx.tec.app_sonrisas.data.local.MonitorConexion
+import mx.tec.app_sonrisas.data.local.SincronizacionEntity
 import mx.tec.app_sonrisas.data.model.Capacitacion
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.Sala
+import mx.tec.app_sonrisas.data.repository.AsistenciaRepository
 import mx.tec.app_sonrisas.data.repository.EmpleadoRepository
-import mx.tec.app_sonrisas.navigation.NivelUsuario
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+
 
 private const val ID_SUCURSAL_SAN_PEDRO = 1
 
@@ -36,27 +49,124 @@ data class RegistroIncidencia(
         get() = tipo.isNotEmpty() || descripcion.isNotBlank() || empleadoId != null || fecha != null
 }
 
-class PersonalViewModel(
-    private val repository: EmpleadoRepository = EmpleadoRepository(),
-) : ViewModel() {
+class PersonalViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val repository = EmpleadoRepository()
+    private val db = AppDatabase.getInstance(app)
+    private val asistenciaRepo = AsistenciaRepository(
+        empleadoDao = db.empleadoDao(),
+        asistenciaDao = db.asistenciaDao(),
+        syncDao = db.sincronizacionDao(),
+    )
+    private val monitorConexion = MonitorConexion(app)
+
+    val hayInternet: StateFlow<Boolean> = monitorConexion.hayInternet.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = monitorConexion.estaConectado(),
+    )
+
+    val pendientesSync: StateFlow<Int> = asistenciaRepo.conteoPendientes.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0,
+    )
+
+    var resumenSincronizado by mutableStateOf<List<SincronizacionEntity>>(emptyList())
+        private set
+
+    val nombresRoles = repository.getNombresRoles()
+
+    var horarios: Map<Int, String> by mutableStateOf(repository.getHorarios())
+        private set
+
     var empleados: List<Employee> by mutableStateOf(repository.getEmpleados())
         private set
 
-    // Último ID de empleado usado. Los IDs no se reutilizan al eliminar a alguien, para que
-    // un empleado nuevo no "herede" las incidencias o registros de uno que se dio de baja.
+    private var empleadosRoom: List<EmpleadoEntity> = emptyList()
     private var ultimoIdEmpleado = empleados.maxOfOrNull { it.id } ?: 0
 
-    val nombresRoles = repository.getNombresRoles()
-    val tiposDePersonal = repository.getTiposDePersonal()
-    val horarios = repository.getHorarios()
-
-    // Salas de la sucursal. Solo aparecen las que se agregan con "Agregar sala".
     var salas: List<Sala> by mutableStateOf(repository.getSalas())
         private set
 
-    // id -> nombre, para la lista "Sala asignada" de Agregar empleado.
     val nombresSalas: Map<Int, String>
         get() = salas.associate { it.id to it.nombre }
+
+    var empleadoRecienAgregado by mutableStateOf<String?>(null)
+        private set
+
+    val correosRegistrados: Set<String>
+        get() = empleados.map { it.email.lowercase() }.toSet()
+
+    var capacitaciones by mutableStateOf(emptyList<Capacitacion>())
+        private set
+
+    private var asistenciasPorFecha by mutableStateOf<Map<LocalDate, Map<Int, RegistroAsistencia>>>(
+        emptyMap(),
+    )
+
+    private var salidasPorFecha by mutableStateOf<Map<LocalDate, Map<Int, LocalDateTime>>>(
+        emptyMap(),
+    )
+
+    val asistencia: Map<Int, RegistroAsistencia>
+        get() = asistenciaDelDia(LocalDate.now())
+
+    var incidencias by mutableStateOf(emptyList<RegistroIncidencia>())
+        private set
+
+    init {
+        val hoy = LocalDate.now()
+
+        viewModelScope.launch {
+            val semilla = repository.getEmpleados().map { it.aEntidad() }
+            asistenciaRepo.precargarSiVacio(semilla)
+        }
+
+        // Lee empleados desde Room para que la pantalla abra incluso sin señal
+        viewModelScope.launch {
+            asistenciaRepo.empleados.collect { listaRoom ->
+                if (listaRoom.isNotEmpty()) {
+                    empleadosRoom = listaRoom
+                    empleados = listaRoom.map { it.aModelo() }
+                    ultimoIdEmpleado = maxOf(ultimoIdEmpleado, empleados.maxOfOrNull { it.id } ?: 0)
+                }
+            }
+        }
+
+        // Lee asistencias de hoy guardadas en Room
+        viewModelScope.launch {
+            asistenciaRepo.asistenciaPorFecha(hoy.toString()).collect { registrosRoom ->
+                val mapaHoy = registrosRoom.mapNotNull { entidad ->
+                    val estado = EstadoAsistencia.entries.find { it.name == entidad.status }
+                        ?: return@mapNotNull null
+                    entidad.employeeId to RegistroAsistencia(estado, entidad.reason)
+                }.toMap()
+                asistenciasPorFecha = asistenciasPorFecha + (hoy to mapaHoy)
+            }
+        }
+    }
+
+    fun refrescarDesdeApi(token: String?) {
+        if (token.isNullOrBlank()) return
+        viewModelScope.launch {
+            horarios = asistenciaRepo.refrescarCatalogo(token, nombresRoles, horarios)
+        }
+    }
+
+    fun sincronizarPendientes(token: String?) {
+        if (token.isNullOrBlank() || !hayInternet.value) return
+        viewModelScope.launch {
+            val enviados = asistenciaRepo.enviarPendientes(token)
+            if (enviados.isNotEmpty()) {
+                resumenSincronizado = enviados
+            }
+        }
+    }
+
+    fun cerrarResumenSincronizacion() {
+        resumenSincronizado = emptyList()
+    }
 
     fun existeSala(nombre: String): Boolean {
         return salas.any { it.nombre.equals(nombre.trim(), ignoreCase = true) }
@@ -72,42 +182,31 @@ class PersonalViewModel(
         )
     }
 
-    // Nombre del último empleado dado de alta; Empleados muestra el aviso mientras no sea null.
-    var empleadoRecienAgregado by mutableStateOf<String?>(null)
-        private set
-
-    // Correos ya usados (en minúsculas), para avisar si el usuario ya existe.
-    val correosRegistrados: Set<String>
-        get() = empleados.map { it.email.lowercase() }.toSet()
-
     fun agregarEmpleado(nuevo: NuevoEmpleado) {
         val empleado = Employee(
             id = ++ultimoIdEmpleado,
             subsidiaryId = ID_SUCURSAL_SAN_PEDRO,
             roomId = nuevo.roomId,
-            // Quien se da de alta en "Agregar empleado" tiene el rol de empleado.
-            roleId = NivelUsuario.EMPLEADO,
+            roleId = nombresRoles.entries.find { it.value == nuevo.ocupacion }?.key,
+            roleName = nuevo.ocupacion,
             scheduleId = nuevo.scheduleId,
             name = nuevo.nombre,
             email = nuevo.correo,
-            occupation = nuevo.ocupacion,
         )
-        // Va al inicio de la lista para que se vea en cuanto se regresa a Empleados.
         empleados = listOf(empleado) + empleados
-        // El ID del empleado se guarda también en su sala (Employee.room_id).
         salas = salas.map { sala ->
             if (sala.id == empleado.roomId) sala.copy(empleadosIds = sala.empleadosIds + empleado.id) else sala
         }
         empleadoRecienAgregado = nuevo.nombre
+        viewModelScope.launch {
+            asistenciaRepo.insertarEmpleado(empleado.aEntidad())
+        }
     }
 
     fun avisoEmpleadoMostrado() {
         empleadoRecienAgregado = null
     }
 
-    // Da de baja a un empleado: sale de la lista, de su sala, de la asistencia y salidas
-    // guardadas y de las capacitaciones asignadas. Sus incidencias se conservan como historial
-    // (Incidencias muestra "Empleado #id" cuando la persona ya no está en la lista).
     fun eliminarEmpleado(id: Int) {
         empleados = empleados.filterNot { it.id == id }
         salas = salas.map { sala ->
@@ -116,10 +215,10 @@ class PersonalViewModel(
         asistenciasPorFecha = asistenciasPorFecha.mapValues { (_, registros) -> registros - id }
         salidasPorFecha = salidasPorFecha.mapValues { (_, salidas) -> salidas - id }
         capacitaciones = capacitaciones.map { it.copy(empleadosAsignados = it.empleadosAsignados - id) }
+        viewModelScope.launch {
+            asistenciaRepo.eliminarEmpleado(id)
+        }
     }
-
-    var capacitaciones by mutableStateOf(emptyList<Capacitacion>())
-        private set
 
     fun agregarCapacitacion(nombre: String, fechaVencimiento: LocalDate) {
         val empleadosAsignados = empleados
@@ -127,26 +226,8 @@ class PersonalViewModel(
             .map { it.id }
             .toSet()
         capacitaciones = listOf(Capacitacion(nombre.trim(), fechaVencimiento, empleadosAsignados)) +
-            capacitaciones
+                capacitaciones
     }
-
-    private var asistenciasPorFecha by mutableStateOf(
-        mapOf(
-            LocalDate.now() to mapOf(
-                1 to RegistroAsistencia(EstadoAsistencia.Presente),
-                2 to RegistroAsistencia(EstadoAsistencia.Presente),
-                3 to RegistroAsistencia(EstadoAsistencia.Tardanza),
-            ),
-        ),
-    )
-
-    private var salidasPorFecha by mutableStateOf<Map<LocalDate, Map<Int, LocalDateTime>>>(emptyMap())
-
-    val asistencia: Map<Int, RegistroAsistencia>
-        get() = asistenciaDelDia(LocalDate.now())
-
-    var incidencias by mutableStateOf(emptyList<RegistroIncidencia>())
-        private set
 
     fun guardarIncidencias(registros: List<RegistroIncidencia>) {
         incidencias = registros.toList()
@@ -156,8 +237,36 @@ class PersonalViewModel(
         return asistenciasPorFecha[fecha].orEmpty()
     }
 
-    fun guardarAsistencia(registros: Map<Int, RegistroAsistencia>, fecha: LocalDate) {
+    // Siempre guarda en Room; si hay internet intenta enviar inmediatamente
+    fun guardarAsistencia(
+        registros: Map<Int, RegistroAsistencia>,
+        fecha: LocalDate,
+        token: String? = null,
+    ) {
         asistenciasPorFecha = asistenciasPorFecha + (fecha to registros.toMap())
+
+        viewModelScope.launch {
+            val mapaEmpleados = empleadosRoom.associateBy { it.id }
+            for ((empleadoId, registro) in registros) {
+                val empleadoEntity = mapaEmpleados[empleadoId]
+                    ?: empleados.find { it.id == empleadoId }?.aEntidad()
+                    ?: continue
+
+                asistenciaRepo.guardarAsistenciaLocal(
+                    empleado = empleadoEntity,
+                    workDate = fecha.toString(),
+                    status = registro.estado.name,
+                    reason = registro.motivo,
+                )
+            }
+
+            if (hayInternet.value && !token.isNullOrBlank()) {
+                val enviados = asistenciaRepo.enviarPendientes(token)
+                if (enviados.isNotEmpty()) {
+                    resumenSincronizado = enviados
+                }
+            }
+        }
     }
 
     fun empleadosConSalidaPendiente(fecha: LocalDate): List<Employee> {
@@ -166,7 +275,7 @@ class PersonalViewModel(
         return empleados.filter { empleado ->
             val estado = asistenciaDelDia[empleado.id]?.estado
             (estado == EstadoAsistencia.Presente || estado == EstadoAsistencia.Tardanza) &&
-                empleado.id !in salidas
+                    empleado.id !in salidas
         }
     }
 
@@ -180,7 +289,43 @@ class PersonalViewModel(
         if (nuevasSalidas.isNotEmpty()) {
             val salidasDelDia = salidasPorFecha[fecha].orEmpty() + nuevasSalidas
             salidasPorFecha = salidasPorFecha + (fecha to salidasDelDia)
+
+            val salidaIso = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+            viewModelScope.launch {
+                for (empleadoId in nuevasSalidas.keys) {
+                    asistenciaRepo.guardarSalidaLocal(empleadoId, fecha.toString(), salidaIso)
+                }
+            }
         }
         return nuevasSalidas.size
     }
+
+    private fun Employee.aEntidad(): EmpleadoEntity {
+        val rol = roleName ?: nombresRoles[roleId] ?: "Sin rol"
+        return EmpleadoEntity(
+            id = id,
+            name = name,
+            email = email,
+            subsidiaryId = subsidiaryId,
+            roomId = roomId,
+            roleId = roleId,
+            roleName = rol,
+            personnelTypeId = personnelTypeId,
+            labor = rol,
+            scheduleId = scheduleId,
+            horario = horarios[scheduleId] ?: "Sin horario",
+        )
+    }
+
+    private fun EmpleadoEntity.aModelo(): Employee = Employee(
+        id = id,
+        subsidiaryId = subsidiaryId,
+        roomId = roomId,
+        roleId = roleId,
+        scheduleId = scheduleId,
+        name = name,
+        email = email,
+        roleName = roleName,
+        personnelTypeId = personnelTypeId,
+    )
 }
