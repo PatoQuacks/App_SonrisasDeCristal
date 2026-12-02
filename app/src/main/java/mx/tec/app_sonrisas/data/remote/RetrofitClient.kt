@@ -6,14 +6,17 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 object RetrofitClient {
 
-    // URL de la API en Render (siempre con "/" al final).
-    // Para probar la API local desde el emulador: "http://10.0.2.2:3000/"
-    // (y agrega android:usesCleartextTraffic="true" en el AndroidManifest, solo en desarrollo).
-    private const val BASE_URL = "https://api-usuarios-2026.onrender.com/"
+    // URL de la API en VM (siempre con "/" al final).
+    private const val BASE_URL = "https://10.14.255.121:8000/"
 
     // Si la API agrega campos nuevos, la app no truena.
     private val json = Json { ignoreUnknownKeys = true }
@@ -23,9 +26,26 @@ object RetrofitClient {
         level = HttpLoggingInterceptor.Level.BODY
     }
 
-    // El plan gratuito de Render se duerme y tarda cerca de un minuto en despertar,
-    // por eso los timeouts son más largos que los 10 s por defecto.
-    private val cliente = OkHttpClient.Builder()
+    // Configura un OkHttpClient que ignora la verificación de certificados SSL (solo para desarrollo/HTTPS local)
+    private fun getUnsafeOkHttpClientBuilder(): OkHttpClient.Builder {
+        val trustAllCerts = arrayOf<TrustManager>(
+            object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            }
+        )
+
+        val sslContext = SSLContext.getInstance("SSL")
+        sslContext.init(null, trustAllCerts, SecureRandom())
+        val sslSocketFactory = sslContext.socketFactory
+
+        return OkHttpClient.Builder()
+            .sslSocketFactory(sslSocketFactory, trustAllCerts[0] as X509TrustManager)
+            .hostnameVerifier { _, _ -> true }
+    }
+
+    private val cliente = getUnsafeOkHttpClientBuilder()
         .addInterceptor(logging)
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
