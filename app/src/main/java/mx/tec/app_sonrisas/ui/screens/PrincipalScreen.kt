@@ -152,8 +152,8 @@ fun PrincipalScreen(
                     Pantalla.Empleados.route -> BotonAgregar("Agregar empleado") {
                         abrir(Pantalla.AgregarEmpleado)
                     }
-                    Pantalla.Salas.route -> BotonAgregar("Agregar sala") {
-                        abrir(Pantalla.AgregarSala)
+                    Pantalla.Salas.route -> if (sesion.usuario?.roleId == NivelUsuario.RESPONSABLE) {
+                        BotonAgregar("Agregar sala") { abrir(Pantalla.AgregarSala) }
                     }
                 }
             },

@@ -1,5 +1,6 @@
 package mx.tec.app_sonrisas.data.repository
 
+import mx.tec.app_sonrisas.data.model.CrearSalaRequest
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.Sala
 import mx.tec.app_sonrisas.data.remote.ApiService
@@ -11,21 +12,8 @@ class EmpleadoRepository(
     private val api: ApiService = RetrofitClient.api,
 ) {
     // Datos de demostración. Los IDs y correos no corresponden al servidor.
-    fun getEmpleados(): List<Employee> {
-        val tipos = getTiposDePersonal()
-        return (1..10).map { id ->
-            Employee(
-                id = id,
-                subsidiaryId = 1,
-                // Sin sala asignada: la sucursal empieza sin salas.
-                roomId = null,
-                roleId = NivelUsuario.EMPLEADO,
-                scheduleId = 1,
-                name = "Nombre de Empleado",
-                email = "empleado$id@example.com",
-                occupation = tipos[(id - 1) % tipos.size],
-            )
-        }
+    suspend fun getEmpleados(token: String): List<Employee> {
+        return api.enlistarEmpleados("Bearer $token").data.employees
     }
 
     // Catálogos provisionales (id -> nombre). Sus IDs deben coincidir con los de la base de datos.
@@ -46,11 +34,11 @@ class EmpleadoRepository(
         return listOf("Asistente", "Educadora", "Cocina", "Servicios")
     }
 
-    // room_id: salas de la sucursal. Empieza vacía: solo aparecen las que se agregan
-    // desde "Agregar sala" (más adelante vendrán de la API).
-    fun getSalas(): List<Sala> {
-        return emptyList()
-    }
+    suspend fun listarSalas(token: String): List<Sala> =
+        api.listarSalas("Bearer $token").data.salas
+
+    suspend fun crearSala(token: String, nombre: String, personalMinimo: Int): Sala =
+        api.crearSala("Bearer $token", CrearSalaRequest(nombre, personalMinimo)).data.sala
 
     // schedule_id: los dos horarios fijos que van a estar en la base de datos.
     fun getHorarios(): Map<Int, String> {

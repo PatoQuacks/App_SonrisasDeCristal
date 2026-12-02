@@ -3,10 +3,16 @@ package mx.tec.app_sonrisas.data.remote
 import kotlinx.serialization.json.JsonObject
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
+import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
+import mx.tec.app_sonrisas.data.model.CrearCapacitacionResponse
+import mx.tec.app_sonrisas.data.model.CrearSalaRequest
+import mx.tec.app_sonrisas.data.model.CrearSalaResponse
+import mx.tec.app_sonrisas.data.model.EmployeesDataResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
 import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
+import mx.tec.app_sonrisas.data.model.SalasResponse
 import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
 import retrofit2.Response
@@ -54,7 +60,23 @@ interface ApiService {
     @GET("capacitation")
     suspend fun catalogoCapacitaciones(
         @Header("Authorization") auth: String,
+        @Query("subsidiary_id") sucursalId: Int? = null,
     ): ApiResponse<CapacitacionesEmpleadoResponse>
+
+    @POST("capacitation")
+    suspend fun crearCapacitacion(
+        @Header("Authorization") auth: String,
+        @Body capacitacion: CrearCapacitacionRequest,
+    ): ApiResponse<CrearCapacitacionResponse>
+
+    @GET("room")
+    suspend fun listarSalas(@Header("Authorization") auth: String): ApiResponse<SalasResponse>
+
+    @POST("room")
+    suspend fun crearSala(
+        @Header("Authorization") auth: String,
+        @Body sala: CrearSalaRequest,
+    ): ApiResponse<CrearSalaResponse>
 
     // Protegida: busca un usuario por su correo.
     //   200 -> el usuario ya existe
@@ -66,4 +88,10 @@ interface ApiService {
         @Header("Authorization") auth: String,
         @Path("correo") correo: String,
     ): Response<Unit>
+
+    @GET("employee")
+    suspend fun enlistarEmpleados(
+        @Header("Authorization") auth: String,
+        @Query("role_id") roleId: Int = 1
+    ): ApiResponse<EmployeesDataResponse>
 }
