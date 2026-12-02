@@ -11,37 +11,41 @@ import mx.tec.app_sonrisas.data.repository.DirectorRepository
 
 data class DirectorUiState(
     val sucursales: List<Sucursal> = emptyList(),
+    val mesesDisponibles: List<String> = emptyList(),
     val reporteAsistencia: ReporteAsistencia? = null,
-    val sucursalSeleccionadaFiltro: String = "Sucursal Centro",
-    val mesSeleccionadoFiltro: String = "Octubre 2026",
+    val sucursalSeleccionadaFiltro: String = "Todas las estancias",
+    val mesSeleccionadoFiltro: String = "Mes en curso",
     val isLoading: Boolean = false
 )
 
 class DirectorViewModel : ViewModel() {
 
-    // Instanciamos el repositorio (más adelante se puede inyectar con Hilt/Dagger si usan inyección de dependencias)
     private val repository = DirectorRepository()
 
     private val _uiState = MutableStateFlow(DirectorUiState())
     val uiState: StateFlow<DirectorUiState> = _uiState.asStateFlow()
 
     init {
-        // Al arrancar el ViewModel, cargamos los datos iniciales
         cargarDatos()
     }
 
     fun cargarDatos() {
         val listaSucursales = repository.getSucursales()
-        val reporteInicial = repository.getReporteAsistencia("1", "Octubre 2026")
+        val meses = repository.getMesesDisponibles()
+        val estadoInicial = _uiState.value
+        val reporteInicial = repository.getReporteAsistencia(
+            sucursalId = estadoInicial.sucursalSeleccionadaFiltro,
+            mes = estadoInicial.mesSeleccionadoFiltro
+        )
 
         _uiState.update { currentState ->
             currentState.copy(
                 sucursales = listaSucursales,
+                mesesDisponibles = meses,
                 reporteAsistencia = reporteInicial
             )
         }
     }
-
 
     fun seleccionarSucursal(nombreSucursal: String) {
         _uiState.update { it.copy(sucursalSeleccionadaFiltro = nombreSucursal) }

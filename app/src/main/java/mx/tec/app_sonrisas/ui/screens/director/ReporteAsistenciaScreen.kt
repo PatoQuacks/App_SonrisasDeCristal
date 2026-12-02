@@ -5,10 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,9 +20,14 @@ fun ReporteAsistenciaScreen(
     viewModel: DirectorViewModel,
     onNavigateToSucursales: () -> Unit
 ) {
-
     val uiState by viewModel.uiState.collectAsState()
     val reporte = uiState.reporteAsistencia
+
+    var expandedSucursal by remember { mutableStateOf(false) }
+    var expandedMes by remember { mutableStateOf(false) }
+
+    val listaSucursales = listOf("Todas las estancias") + uiState.sucursales.map { it.nombre }
+    val listaMeses = uiState.mesesDisponibles
 
     Column(
         modifier = Modifier
@@ -56,11 +57,14 @@ fun ReporteAsistenciaScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White),
                     shape = RoundedCornerShape(20.dp)
                 ) {
-                    Text(text = "Reportes", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Reportes",
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
-
 
         Column(
             modifier = Modifier
@@ -68,48 +72,118 @@ fun ReporteAsistenciaScreen(
                 .weight(1f)
                 .padding(16.dp)
         ) {
-            // (Sucursal y Mes)
+            // Filtros: Sucursal y Mes
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Tarjeta de Sucursal
                 OutlinedCard(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .fillMaxHeight(),
+                    onClick = { expandedSucursal = true },
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(containerColor = Color.White)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(text = "SUCURSAL", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            Text(text = uiState.sucursalSeleccionadaFiltro, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "SUCURSAL",
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = uiState.sucursalSeleccionadaFiltro,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Seleccionar sucursal",
+                                tint = Color.Gray
+                            )
                         }
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.Gray)
+                        DropdownMenu(
+                            expanded = expandedSucursal,
+                            onDismissRequest = { expandedSucursal = false }
+                        ) {
+                            listaSucursales.forEach { opcion ->
+                                DropdownMenuItem(
+                                    text = { Text(opcion) },
+                                    onClick = {
+                                        viewModel.seleccionarSucursal(opcion)
+                                        expandedSucursal = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
 
+                // Tarjeta de Mes
                 OutlinedCard(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    onClick = { expandedMes = true },
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.outlinedCardColors(containerColor = Color.White)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(text = "MES", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            Text(text = uiState.mesSeleccionadoFiltro, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "MES",
+                                    fontSize = 10.sp,
+                                    color = Color.Gray,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = uiState.mesSeleccionadoFiltro,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Seleccionar mes",
+                                tint = Color.Gray
+                            )
                         }
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.Gray)
+                        DropdownMenu(
+                            expanded = expandedMes,
+                            onDismissRequest = { expandedMes = false }
+                        ) {
+                            listaMeses.forEach { mes ->
+                                DropdownMenuItem(
+                                    text = { Text(mes) },
+                                    onClick = {
+                                        viewModel.seleccionarMes(mes)
+                                        expandedMes = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -125,7 +199,6 @@ fun ReporteAsistenciaScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -134,34 +207,22 @@ fun ReporteAsistenciaScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     MetricRow(title = "Faltas totales", value = reporte?.faltasTotales?.toString() ?: "0")
-                    Divider(color = Color.LightGray.copy(alpha = 0.2f))
+                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.2f))
                     MetricRow(title = "Retardos", value = reporte?.retardos?.toString() ?: "0")
-                    Divider(color = Color.LightGray.copy(alpha = 0.2f))
+                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.2f))
                     MetricRow(title = "Altas", value = reporte?.altas?.toString() ?: "0")
-                    Divider(color = Color.LightGray.copy(alpha = 0.2f))
+                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.2f))
                     MetricRow(title = "Bajas", value = reporte?.bajas?.toString() ?: "0")
                 }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-
-            Button(
-                onClick = { /* Accion futura de descarga */ },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color.White)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "Descargar reporte completo", color = Color.White, fontWeight = FontWeight.Bold)
-            }
+            // El botón "Descargar reporte completo" se ocultó temporalmente
+            // hasta que se implemente la API real.
         }
     }
 }
-
 
 @Composable
 fun MetricRow(title: String, value: String) {
