@@ -10,6 +10,7 @@ data class Usuario(
     val correo: String,
     val roleId: Int,
     val rol: String,
+    val sucursal: SucursalPerfil? = null,
     //revisar más adelante implemenatcion de permisos
     //val permissions: List<String> = emptyList(),
 )

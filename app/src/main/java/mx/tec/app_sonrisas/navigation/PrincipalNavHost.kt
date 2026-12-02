@@ -25,6 +25,8 @@ import mx.tec.app_sonrisas.ui.screens.lateral.SalasScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import mx.tec.app_sonrisas.ui.screens.director.ReporteAsistenciaScreen
 import mx.tec.app_sonrisas.ui.screens.director.SucursalesScreen
+import mx.tec.app_sonrisas.ui.screens.empleado.AsistenciaEmpleadoScreen
+import mx.tec.app_sonrisas.ui.screens.empleado.CapacitacionesEmpleado
 import mx.tec.app_sonrisas.ui.screens.navegarAPantalla
 import mx.tec.app_sonrisas.ui.screens.regresarA
 import mx.tec.app_sonrisas.ui.viewmodel.DirectorViewModel
@@ -45,13 +47,45 @@ fun PrincipalNavHost(
     val personal: PersonalViewModel = viewModel()
     // Datos compartidos por las pantallas del Responsable (coordinadores, permisos...).
     val responsable: ResponsableViewModel = viewModel()
+    val empleado = usuario?.takeIf { it.roleId == NivelUsuario.EMPLEADO }
 
     NavHost(
         navController = navController,
         startDestination = destinoInicialPara(usuario),
         modifier = modifier,
     ) {
+        composable(Pantalla.Configuracion.route) {
+            ConfiguracionScreen(
+                onVerPerfil = {
+                    navController.navigate(Pantalla.Perfil.route) { launchSingleTop = true }
+                },
+                onVerAcercaDe = {
+                    navController.navigate(Pantalla.AcercaDe.route) { launchSingleTop = true }
+                },
+            )
+        }
+        composable(Pantalla.AcercaDe.route) { AcercaDeScreen() }
+        composable(Pantalla.Perfil.route) { PerfilScreen(usuario = usuario) }
+
+        if (empleado != null) {
+            composable(Pantalla.AsistenciaEmpleado.route) {
+                AsistenciaEmpleadoScreen(usuario = empleado, token = token)
+            }
+            composable(Pantalla.Capacitaciones.route) {
+                CapacitacionesEmpleado(token = token)
+            }
+            return@NavHost
+        }
+
         // Barra inferior
+        composable(Pantalla.Capacitaciones.route) {
+            CapacitacionesScreen(
+                capacitacionesNuevas = personal.capacitaciones,
+                onAgregar = {
+                    navController.navigate(Pantalla.AgregarCapacitacion.route) { launchSingleTop = true }
+                },
+            )
+        }
         composable(Pantalla.Inicio.route) {
             InicioScreen(
                 nombreResponsable = responsable.nombreResponsable,
@@ -84,14 +118,6 @@ fun PrincipalNavHost(
                 nombresRoles = personal.nombresRoles,
                 onCancelar = { navController.popBackStack() },
                 onGuardar = { marcados -> personal.guardarSalidas(fecha, marcados) },
-            )
-        }
-        composable(Pantalla.Capacitaciones.route) {
-            CapacitacionesScreen(
-                capacitacionesNuevas = personal.capacitaciones,
-                onAgregar = {
-                    navController.navigate(Pantalla.AgregarCapacitacion.route) { launchSingleTop = true }
-                },
             )
         }
         composable(Pantalla.AgregarCapacitacion.route) {
@@ -204,20 +230,6 @@ fun PrincipalNavHost(
                 },
             )
         }
-        composable(Pantalla.Configuracion.route) {
-            // Perfil y Acerca de se abren desde aquí (ya no están en el menú lateral).
-            ConfiguracionScreen(
-                onVerPerfil = {
-                    navController.navigate(Pantalla.Perfil.route) { launchSingleTop = true }
-                },
-                onVerAcercaDe = {
-                    navController.navigate(Pantalla.AcercaDe.route) { launchSingleTop = true }
-                },
-            )
-        }
-        composable(Pantalla.AcercaDe.route) { AcercaDeScreen() }
-        composable(Pantalla.Perfil.route) { PerfilScreen(usuario = usuario) }
-
         // --Vistas de director--
         composable(Pantalla.ReporteDirector.route) {
             val viewModel: DirectorViewModel = viewModel()

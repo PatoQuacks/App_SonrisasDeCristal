@@ -2,7 +2,6 @@ package mx.tec.app_sonrisas.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import mx.tec.app_sonrisas.data.model.Usuario
 
 /**
  * Datos del perfil devueltos por la API (dentro de "profile" en login o como "data" en GET /session).
@@ -16,6 +15,7 @@ data class PerfilData(
     @SerialName("role_name") val roleName: String,
     @SerialName("role_alias") val roleAlias: String? = null,
     @SerialName("subsidiary_id") val subsidiaryId: Int? = null,
+    val subsidiary: SucursalPerfil? = null,
     @SerialName("subsidiary_name") val subsidiaryName: String? = null,
     @SerialName("room_id") val roomId: Int? = null,
     val permissions: List<String> = emptyList(),
@@ -32,5 +32,8 @@ fun PerfilData.toUsuario(): Usuario = Usuario(
     correo = email,
     roleId = roleId,
     rol = roleName,
+    sucursal = subsidiary ?: subsidiaryId?.takeIf { it > 0 }?.let { id ->
+        SucursalPerfil(id = id, nombre = subsidiaryName)
+    },
     //permissions = permissions,
 )

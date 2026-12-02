@@ -23,6 +23,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
+import mx.tec.app_sonrisas.navigation.NivelUsuario
 import mx.tec.app_sonrisas.navigation.Pantalla
 import mx.tec.app_sonrisas.navigation.PrincipalNavHost
 import mx.tec.app_sonrisas.navigation.obtenerBarraInferior
@@ -55,7 +56,11 @@ fun PrincipalScreen(
     val entradaActual by navController.currentBackStackEntryAsState()
     val rutaActual = entradaActual?.destination?.route
     val tituloActual = when (rutaActual) {
-        Pantalla.Capacitaciones.route -> "Capacitaciones de sucursal"
+        Pantalla.Capacitaciones.route -> if (sesion.usuario?.roleId == NivelUsuario.EMPLEADO) {
+            "Mis capacitaciones"
+        } else {
+            "Capacitaciones de sucursal"
+        }
         else -> todasLasPantallas.find { it.route == rutaActual }?.titulo.orEmpty()
     }
     // Pestañas de la barra inferior de este usuario (dependen de su nivel, ver PermisosUsuario.kt).
