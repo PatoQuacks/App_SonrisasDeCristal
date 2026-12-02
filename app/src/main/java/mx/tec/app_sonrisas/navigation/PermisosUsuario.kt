@@ -25,28 +25,25 @@ fun obtenerBarraInferior(usuario: Usuario?): List<Pantalla> =
         NivelUsuario.DIRECTOR -> listOf(
             Pantalla.CoberturaDirector,
             Pantalla.ReporteDirector,
-            Pantalla.Perfil,
         )
         NivelUsuario.RESPONSABLE,
         NivelUsuario.COORDINADOR -> listOf(
             Pantalla.Inicio,
             Pantalla.Asistencia,
             Pantalla.Incidencias,
-            Pantalla.Perfil,
         )
         else -> listOf(
-            Pantalla.Inicio,
-            Pantalla.Capacitaciones,
-            Pantalla.Perfil,
+            Pantalla.AsistenciaEmpleado,
+            Pantalla.CapacitacionesEmpleado,
         )
     }
 
 fun obtenerMenuLateral(usuario: Usuario?): List<Pantalla> {
     val opciones = when (usuario?.roleId) {
         NivelUsuario.RESPONSABLE -> listOf(
-            Pantalla.Empleados, Pantalla.Capacitaciones, Pantalla.Coordinadores, Pantalla.Salas,
+            Pantalla.Coordinadores, Pantalla.Empleados, Pantalla.Salas, Pantalla.Capacitaciones
         )
-        NivelUsuario.COORDINADOR -> listOf(Pantalla.Empleados, Pantalla.Capacitaciones)
+        NivelUsuario.COORDINADOR -> listOf(Pantalla.Empleados, Pantalla.Salas, Pantalla.Capacitaciones)
         else -> emptyList()
     }
     return opciones + listOf(Pantalla.Configuracion, Pantalla.AcercaDe)
