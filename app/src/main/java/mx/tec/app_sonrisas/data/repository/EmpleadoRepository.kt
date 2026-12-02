@@ -11,9 +11,8 @@ import retrofit2.HttpException
 class EmpleadoRepository(
     private val api: ApiService = RetrofitClient.api,
 ) {
-    // Datos de demostración. Los IDs y correos no corresponden al servidor.
-    suspend fun getEmpleados(token: String): List<Employee> {
-        return api.enlistarEmpleados("Bearer $token").data.employees
+    suspend fun getEmpleados(token: String, sucursalId: Int? = null): List<Employee> {
+        return api.enlistarEmpleados("Bearer $token", sucursalId = sucursalId).data.employees
     }
 
     // Catálogos provisionales (id -> nombre). Sus IDs deben coincidir con los de la base de datos.

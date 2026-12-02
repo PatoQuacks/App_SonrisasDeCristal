@@ -5,8 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.launch
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -37,17 +35,6 @@ data class RegistroAsistencia(
     val estado: EstadoAsistencia,
     val motivo: String = "",
 )
-
-data class RegistroIncidencia(
-    val id: Int,
-    val tipo: String = "",
-    val descripcion: String = "",
-    val empleadoId: Int? = null,
-    val fecha: LocalDate? = null,
-) {
-    val tieneDatos: Boolean
-        get() = tipo.isNotEmpty() || descripcion.isNotBlank() || empleadoId != null || fecha != null
-}
 
 // Un renglón de "Turnos de hoy" en Inicio: cuántos del turno llegaron y cuántos son.
 data class ResumenTurno(
@@ -218,9 +205,7 @@ class PersonalViewModel(
         empleadoRecienAgregado = null
     }
 
-    // Da de baja a un empleado: sale de la lista, de la asistencia y salidas
-    // guardadas. Sus incidencias se conservan como historial
-    // (Incidencias muestra "Empleado #id" cuando la persona ya no está en la lista).
+    // Da de baja a un empleado y lo retira de los registros locales de asistencia y salidas.
     fun eliminarEmpleado(id: Int) {
         empleados = empleados.filterNot { it.id == id }
         asistenciasPorFecha = asistenciasPorFecha.mapValues { (_, registros) -> registros - id }
@@ -234,13 +219,6 @@ class PersonalViewModel(
 
     val asistencia: Map<Int, RegistroAsistencia>
         get() = asistenciaDelDia(LocalDate.now())
-
-    var incidencias by mutableStateOf(emptyList<RegistroIncidencia>())
-        private set
-
-    fun guardarIncidencias(registros: List<RegistroIncidencia>) {
-        incidencias = registros.toList()
-    }
 
     // Resumen para Inicio. Lee estados de Compose (empleados y asistencia), así que Inicio
     // se vuelve a dibujar solo cuando cambian. Las capacitaciones llegan de CapacitacionesViewModel.

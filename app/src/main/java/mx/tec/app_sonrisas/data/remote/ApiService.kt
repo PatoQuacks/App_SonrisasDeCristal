@@ -5,14 +5,18 @@ import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionResponse
+import mx.tec.app_sonrisas.data.model.CrearIncidenciaRequest
+import mx.tec.app_sonrisas.data.model.CrearIncidenciaResponse
 import mx.tec.app_sonrisas.data.model.CrearSalaRequest
 import mx.tec.app_sonrisas.data.model.CrearSalaResponse
 import mx.tec.app_sonrisas.data.model.EmployeesDataResponse
+import mx.tec.app_sonrisas.data.model.IncidenciasResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
 import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
 import mx.tec.app_sonrisas.data.model.SalasResponse
+import mx.tec.app_sonrisas.data.model.TiposIncidenciaResponse
 import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
 import retrofit2.Response
@@ -72,6 +76,22 @@ interface ApiService {
     @GET("room")
     suspend fun listarSalas(@Header("Authorization") auth: String): ApiResponse<SalasResponse>
 
+    @GET("incident")
+    suspend fun listarIncidencias(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<IncidenciasResponse>
+
+    @GET("incident/type")
+    suspend fun listarTiposIncidencia(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<TiposIncidenciaResponse>
+
+    @POST("incident")
+    suspend fun crearIncidencia(
+        @Header("Authorization") auth: String,
+        @Body incidencia: CrearIncidenciaRequest,
+    ): ApiResponse<CrearIncidenciaResponse>
+
     @POST("room")
     suspend fun crearSala(
         @Header("Authorization") auth: String,
@@ -92,6 +112,7 @@ interface ApiService {
     @GET("employee")
     suspend fun enlistarEmpleados(
         @Header("Authorization") auth: String,
-        @Query("role_id") roleId: Int = 1
+        @Query("role_id") roleId: Int = 1,
+        @Query("subsidiary_id") sucursalId: Int? = null,
     ): ApiResponse<EmployeesDataResponse>
 }

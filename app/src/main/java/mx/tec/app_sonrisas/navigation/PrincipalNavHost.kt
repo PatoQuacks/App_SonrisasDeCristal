@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +16,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.Usuario
+import mx.tec.app_sonrisas.data.repository.AmbitoIncidenciasLocal
+import mx.tec.app_sonrisas.ui.screens.inferior.AgregarIncidenciaScreen
 import mx.tec.app_sonrisas.ui.screens.inferior.AsistenciaScreen
 import mx.tec.app_sonrisas.ui.screens.inferior.EmpleadosScreen
 import mx.tec.app_sonrisas.ui.screens.inferior.IncidenciasScreen
@@ -42,6 +43,7 @@ import mx.tec.app_sonrisas.ui.screens.navegarAPantalla
 import mx.tec.app_sonrisas.ui.screens.regresarA
 import mx.tec.app_sonrisas.ui.viewmodel.CapacitacionesViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.DirectorViewModel
+import mx.tec.app_sonrisas.ui.viewmodel.IncidenciasViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.PersonalViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.ResponsableViewModel
 import java.time.LocalDate
@@ -65,6 +67,8 @@ fun PrincipalNavHost(
     val puedeCrearCapacitacion = esResponsable && sucursalId != null && !token.isNullOrBlank()
     val capacitaciones: CapacitacionesViewModel =
         viewModel(key = "capacitaciones-${usuario?.id}-$sucursalId")
+    val incidencias: IncidenciasViewModel =
+        viewModel(key = "incidencias-${usuario?.id}-$sucursalId")
 
     NavHost(
         navController = navController,
@@ -184,13 +188,46 @@ fun PrincipalNavHost(
                 )
             }
         }
-        composable(Pantalla.Incidencias.route) {
-            IncidenciasScreen(
-                empleados = personal.empleados,
-                incidenciasGuardadas = personal.incidencias,
-                onCancelar = { navController.popBackStack() },
-                onGuardar = personal::guardarIncidencias,
-            )
+        if (esResponsable || usuario?.roleId == NivelUsuario.COORDINADOR) {
+            val ambito = AmbitoIncidenciasLocal(usuario.id, sucursalId)
+            composable(Pantalla.Incidencias.route) {
+                LaunchedEffect(token, usuario.id, sucursalId) {
+                    incidencias.cargar(token, ambito)
+                }
+                IncidenciasScreen(
+                    estado = incidencias.estado,
+                    zonaSucursal = usuario.sucursal?.zonaId,
+                    onReintentar = { incidencias.cargar(token, ambito) },
+                    onAgregar = {
+                        if (!incidencias.guardando) {
+                            incidencias.prepararFormulario()
+                            navController.navigate(Pantalla.AgregarIncidencia.route) { launchSingleTop = true }
+                        }
+                    },
+                )
+            }
+            composable(Pantalla.AgregarIncidencia.route) { entrada ->
+                LaunchedEffect(token, usuario.id, sucursalId) {
+                    incidencias.cargarFormulario(token, sucursalId)
+                }
+                LaunchedEffect(incidencias.guardado) {
+                    if (incidencias.guardado && navController.currentBackStackEntry == entrada) {
+                        navController.popBackStack()
+                    }
+                }
+                AgregarIncidenciaScreen(
+                    estado = incidencias.formulario,
+                    guardando = incidencias.guardando,
+                    guardadoLocalPendiente = incidencias.guardadoLocalPendiente,
+                    errorGuardar = incidencias.errorGuardar,
+                    onReintentar = { incidencias.cargarFormulario(token, sucursalId) },
+                    onReintentarGuardadoLocal = { incidencias.reintentarGuardadoLocal(token) },
+                    onCancelar = { navController.popBackStack() },
+                    onGuardar = { tipoId, empleadosIds, descripcion, fecha ->
+                        incidencias.guardar(token, ambito, tipoId, empleadosIds, descripcion, fecha)
+                    },
+                )
+            }
         }
 
         // Menú lateral

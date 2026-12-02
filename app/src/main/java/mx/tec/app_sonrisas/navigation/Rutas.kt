@@ -42,9 +42,10 @@ sealed class Pantalla(val route: String, val titulo: String, val icono: ImageVec
     data object Capacitaciones : Pantalla("capacitaciones", "Capacitaciones", Icons.Filled.DateRange)
     data object Incidencias : Pantalla("incidencias", "Incidencias", Icons.Filled.Warning)
 
-    // Se abren desde Asistencia y Capacitaciones.
+    // Se abren desde una sección de la barra inferior.
     data object Salidas : Pantalla("salidas", "Registrar salidas", Icons.Filled.CheckCircle)
     data object AgregarCapacitacion : Pantalla("agregar_capacitacion", "Agregar capacitación", Icons.Filled.DateRange)
+    data object AgregarIncidencia : Pantalla("agregar_incidencia", "Agregar incidente", Icons.Filled.Warning)
 
     // Menú lateral (navigation drawer)
     data object Empleados : Pantalla("empleados", "Empleados", Icons.Filled.AccountBox)
@@ -100,6 +101,7 @@ val seccionPadre: Map<String, Pantalla> = mapOf(
     Pantalla.AcercaDe.route to Pantalla.Configuracion,
     Pantalla.Salidas.route to Pantalla.Asistencia,
     Pantalla.AgregarCapacitacion.route to Pantalla.Capacitaciones,
+    Pantalla.AgregarIncidencia.route to Pantalla.Incidencias,
 )
 
 // Se usa para encontrar el título de la pantalla actual.
@@ -113,4 +115,5 @@ val todasLasPantallas = pantallasBarraInferior + pantallasMenuLateral + pantalla
         Pantalla.AcercaDe,
         Pantalla.Salidas,
         Pantalla.AgregarCapacitacion,
+        Pantalla.AgregarIncidencia,
     )
