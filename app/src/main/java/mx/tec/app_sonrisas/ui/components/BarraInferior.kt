@@ -7,7 +7,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import mx.tec.app_sonrisas.data.remote.Usuario
+import mx.tec.app_sonrisas.data.model.Usuario
 import mx.tec.app_sonrisas.navigation.Pantalla
 import mx.tec.app_sonrisas.navigation.obtenerBarraInferior
 

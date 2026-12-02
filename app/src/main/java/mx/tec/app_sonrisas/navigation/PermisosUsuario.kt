@@ -1,6 +1,6 @@
 package mx.tec.app_sonrisas.navigation
 
-import mx.tec.app_sonrisas.data.remote.Usuario
+import mx.tec.app_sonrisas.data.model.Usuario
 
 object NivelUsuario {
     const val EMPLEADO = 1

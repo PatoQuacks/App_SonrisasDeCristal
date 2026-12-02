@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import mx.tec.app_sonrisas.data.remote.Usuario
+import mx.tec.app_sonrisas.data.model.Usuario
 import mx.tec.app_sonrisas.data.repository.AuthRepository
 import mx.tec.app_sonrisas.data.repository.PrefsRepository
 import retrofit2.HttpException

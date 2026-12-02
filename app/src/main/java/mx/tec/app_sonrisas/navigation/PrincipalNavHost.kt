@@ -5,7 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import mx.tec.app_sonrisas.data.remote.Usuario
+import mx.tec.app_sonrisas.data.model.Usuario
 import mx.tec.app_sonrisas.ui.screens.inferior.AsistenciaScreen
 import mx.tec.app_sonrisas.ui.screens.inferior.EmpleadosScreen
 import mx.tec.app_sonrisas.ui.screens.inferior.IncidenciasScreen

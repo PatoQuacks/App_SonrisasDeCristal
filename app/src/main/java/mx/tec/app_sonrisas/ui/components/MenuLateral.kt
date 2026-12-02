@@ -22,7 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import mx.tec.app_sonrisas.data.remote.Usuario
+import mx.tec.app_sonrisas.data.model.Usuario
 import mx.tec.app_sonrisas.navigation.Pantalla
 import mx.tec.app_sonrisas.navigation.obtenerMenuLateral
 import mx.tec.app_sonrisas.navigation.pantallaConfiguracion

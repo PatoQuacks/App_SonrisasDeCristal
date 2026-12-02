@@ -1,4 +1,7 @@
 package mx.tec.app_sonrisas.data.remote
+import mx.tec.app_sonrisas.data.model.LoginDataResponse
+import mx.tec.app_sonrisas.data.model.LoginRequest
+import mx.tec.app_sonrisas.data.model.PerfilData
 
 import retrofit2.Response
 import retrofit2.http.Body

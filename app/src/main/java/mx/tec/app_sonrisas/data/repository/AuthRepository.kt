@@ -1,10 +1,10 @@
 package mx.tec.app_sonrisas.data.repository
 
+import mx.tec.app_sonrisas.data.model.LoginRequest
+import mx.tec.app_sonrisas.data.model.toUsuario
+import mx.tec.app_sonrisas.data.model.Usuario
 import mx.tec.app_sonrisas.data.remote.ApiService
-import mx.tec.app_sonrisas.data.remote.LoginRequest
 import mx.tec.app_sonrisas.data.remote.RetrofitClient
-import mx.tec.app_sonrisas.data.remote.Usuario
-import mx.tec.app_sonrisas.data.remote.toUsuario
 
 // Habla el idioma de la app: "inicia sesión", "dame mi perfil".
 // El ViewModel no sabe de URLs, headers ni del prefijo "Bearer".

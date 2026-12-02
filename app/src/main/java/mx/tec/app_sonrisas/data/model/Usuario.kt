@@ -1,0 +1,15 @@
+package mx.tec.app_sonrisas.data.model
+
+import kotlinx.serialization.Serializable
+
+// Lo que la app utiliza para la sesión y permisos (mantiene `id`, `correo` y `rol`)
+@Serializable
+data class Usuario(
+    val id: Int,
+    val nombre: String? = null,
+    val correo: String,
+    val roleId: Int,
+    val rol: String,
+    //revisar más adelante implemenatcion de permisos
+    //val permissions: List<String> = emptyList(),
+)
