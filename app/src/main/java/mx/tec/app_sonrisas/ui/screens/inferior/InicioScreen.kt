@@ -35,14 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
 import mx.tec.app_sonrisas.ui.components.TituloSeccion
+import mx.tec.app_sonrisas.ui.viewmodel.ResumenInicio
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-// Datos de ejemplo: todavía no hay base de datos.
-private const val PRESENTES = 16
-private const val TARDANZAS = 2
-private const val AUSENTES = 3
 
 private val ColorTardanza = Color(0xFF00B8F0)
 
@@ -55,6 +51,8 @@ private val formatoFechaInicio = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM",
 fun InicioScreen(
     nombreResponsable: String,
     plantel: String,
+    // Números del día; se calculan en PersonalViewModel.resumenDelDia().
+    resumen: ResumenInicio,
     onVerAusencias: () -> Unit = {},
     onVerCapacitaciones: () -> Unit = {},
 ) {
@@ -64,7 +62,8 @@ fun InicioScreen(
         .replaceFirstChar { it.titlecase(espanolMexico) }
     val colorPresente = MaterialTheme.colorScheme.secondary
     val colorAusente = MaterialTheme.colorScheme.primary
-    val total = PRESENTES + TARDANZAS + AUSENTES
+    val colorSinRegistro = MaterialTheme.colorScheme.outlineVariant
+    val sinRegistro = (resumen.totalEmpleados - resumen.registrados).coerceAtLeast(0)
 
     Column(modifier = Modifier.fillMaxSize()) {
         EncabezadoPantalla(texto = plantel) {
@@ -95,12 +94,12 @@ fun InicioScreen(
             TituloSeccion("Asistencia de hoy")
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Indicador("P", PRESENTES, "Presentes", colorPresente, Modifier.weight(1f))
-                    Indicador("T", TARDANZAS, "Tardanzas", ColorTardanza, Modifier.weight(1f))
-                    Indicador("A", AUSENTES, "Ausentes", colorAusente, Modifier.weight(1f))
+                    Indicador("P", resumen.presentes, "Presentes", colorPresente, Modifier.weight(1f))
+                    Indicador("T", resumen.tardanzas, "Tardanzas", ColorTardanza, Modifier.weight(1f))
+                    Indicador("A", resumen.ausentes, "Ausentes", colorAusente, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.dp))
-                // Barra proporcional: presentes, tardanzas y ausentes.
+                // Barra proporcional: presentes, tardanzas, ausentes y, en gris, quienes aún no tienen registro.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -108,13 +107,23 @@ fun InicioScreen(
                         .clip(RoundedCornerShape(3.dp)),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Box(Modifier.weight(PRESENTES.toFloat()).fillMaxHeight().background(colorPresente))
-                    Box(Modifier.weight(TARDANZAS.toFloat()).fillMaxHeight().background(ColorTardanza))
-                    Box(Modifier.weight(AUSENTES.toFloat()).fillMaxHeight().background(colorAusente))
+                    // weight() no acepta 0: solo se dibujan los tramos que tienen gente.
+                    if (resumen.presentes > 0) {
+                        Box(Modifier.weight(resumen.presentes.toFloat()).fillMaxHeight().background(colorPresente))
+                    }
+                    if (resumen.tardanzas > 0) {
+                        Box(Modifier.weight(resumen.tardanzas.toFloat()).fillMaxHeight().background(ColorTardanza))
+                    }
+                    if (resumen.ausentes > 0) {
+                        Box(Modifier.weight(resumen.ausentes.toFloat()).fillMaxHeight().background(colorAusente))
+                    }
+                    if (sinRegistro > 0 || resumen.registrados == 0) {
+                        Box(Modifier.weight(maxOf(sinRegistro, 1).toFloat()).fillMaxHeight().background(colorSinRegistro))
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "${PRESENTES + TARDANZAS} de $total empleados registrados",
+                    text = "${resumen.registrados} de ${resumen.totalEmpleados} empleados registrados",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -123,24 +132,33 @@ fun InicioScreen(
             // Turnos de hoy
             TituloSeccion("Turnos de hoy")
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                RenglonTurno(turno = "Matutino (7:00 – 15:00)", cobertura = "12 / 13")
-                HorizontalDivider()
-                RenglonTurno(turno = "Vespertino (13:00 – 20:00)", cobertura = "6 / 8")
-                HorizontalDivider()
+                resumen.turnos.forEach { turno ->
+                    RenglonTurno(turno = turno.nombre, cobertura = "${turno.presentes} / ${turno.total}")
+                    HorizontalDivider()
+                }
             }
             Spacer(Modifier.height(8.dp))
 
             // Pendientes: cada renglón lleva a otra pantalla.
             TituloSeccion("Pendientes")
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                RenglonPendiente(texto = "$AUSENTES ausencias sin justificar", onClick = onVerAusencias)
+                RenglonPendiente(texto = textoAusencias(resumen.ausenciasSinJustificar), onClick = onVerAusencias)
                 HorizontalDivider()
-                RenglonPendiente(texto = "2 capacitaciones vencen esta semana", onClick = onVerCapacitaciones)
+                RenglonPendiente(
+                    texto = textoCapacitaciones(resumen.capacitacionesPorVencer),
+                    onClick = onVerCapacitaciones,
+                )
                 HorizontalDivider()
             }
         }
     }
 }
+
+private fun textoAusencias(cantidad: Int): String =
+    if (cantidad == 1) "1 ausencia sin justificar" else "$cantidad ausencias sin justificar"
+
+private fun textoCapacitaciones(cantidad: Int): String =
+    if (cantidad == 1) "1 capacitación vence esta semana" else "$cantidad capacitaciones vencen esta semana"
 
 @Composable
 private fun DatoGeneral(etiqueta: String, valor: String) {

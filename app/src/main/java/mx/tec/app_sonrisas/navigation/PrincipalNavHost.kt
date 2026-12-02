@@ -116,9 +116,18 @@ fun PrincipalNavHost(
             )
         }
         composable(Pantalla.Inicio.route) {
+            // Inicio es la primera pantalla: trae los empleados (si aún no están) para que
+            // Inicio y Asistencia los tengan, y las capacitaciones para el pendiente de la semana.
+            LaunchedEffect(token, sucursalId) {
+                if (token != null && personal.empleados.isEmpty() && !personal.cargandoEmpleados) {
+                    personal.cargarEmpleados(token)
+                }
+                capacitaciones.cargar(token, sucursalId)
+            }
             InicioScreen(
                 nombreResponsable = responsable.nombreResponsable,
                 plantel = responsable.plantel,
+                resumen = personal.resumenDelDia(LocalDate.now(), capacitaciones.capacitaciones),
                 onVerAusencias = { navController.navegarAPantalla(Pantalla.Asistencia) },
                 onVerCapacitaciones = { navController.navegarAPantalla(Pantalla.Capacitaciones) },
             )
