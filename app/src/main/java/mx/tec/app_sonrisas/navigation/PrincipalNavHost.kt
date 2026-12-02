@@ -46,6 +46,7 @@ fun PrincipalNavHost(
 ) {
     val personal: PersonalViewModel = viewModel()
     val responsable: ResponsableViewModel = viewModel()
+    val empleado = usuario?.takeIf { it.roleId == NivelUsuario.EMPLEADO }
 
     val hayInternet by personal.hayInternet.collectAsState()
     val pendientesSync by personal.pendientesSync.collectAsState()
