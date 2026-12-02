@@ -44,13 +44,6 @@ class ResponsableViewModel : ViewModel() {
             presentesHoy = 0,
             incidentes = listOf("30 oct · Material dañado en la sala"),
         ),
-        Coordinador(
-            nombre = "Ricardo Salinas",
-            area = "Cocina y servicios",
-            empleadosACargo = 5,
-            presentesHoy = 5,
-            incidentes = emptyList(),
-        ),
     )
 
     // Permisos agrupados como en el diseño: grupo -> permisos del grupo.
@@ -87,11 +80,6 @@ class ResponsableViewModel : ViewModel() {
                 "Registrar incidencias",
                 "Justificar faltas y retardos",
                 "Editar turnos de su equipo",
-            ),
-            "Ricardo Salinas" to setOf(
-                "Ver listado de empleados",
-                "Tomar asistencia",
-                "Registrar incidencias",
             ),
         ),
     )
