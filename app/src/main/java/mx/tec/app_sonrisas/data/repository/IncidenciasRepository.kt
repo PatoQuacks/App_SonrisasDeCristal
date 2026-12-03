@@ -21,9 +21,8 @@ class IncidenciasRepository(
         return respuesta.data.tipos
     }
 
-    suspend fun crear(token: String, datos: CrearIncidenciaRequest): Int {
+    suspend fun crear(token: String, datos: CrearIncidenciaRequest) {
         val respuesta = api.crearIncidencia("Bearer $token", datos)
         check(respuesta.success)
-        return respuesta.data.incidencia.id
     }
 }

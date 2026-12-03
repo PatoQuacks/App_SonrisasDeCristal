@@ -218,13 +218,11 @@ fun PrincipalNavHost(
                 AgregarIncidenciaScreen(
                     estado = incidencias.formulario,
                     guardando = incidencias.guardando,
-                    guardadoLocalPendiente = incidencias.guardadoLocalPendiente,
                     errorGuardar = incidencias.errorGuardar,
                     onReintentar = { incidencias.cargarFormulario(token, sucursalId) },
-                    onReintentarGuardadoLocal = { incidencias.reintentarGuardadoLocal(token) },
                     onCancelar = { navController.popBackStack() },
-                    onGuardar = { tipoId, empleadosIds, descripcion, fecha ->
-                        incidencias.guardar(token, ambito, tipoId, empleadosIds, descripcion, fecha)
+                    onGuardar = { tipoId, empleadosIds, descripcion ->
+                        incidencias.guardar(token, ambito, tipoId, empleadosIds, descripcion)
                     },
                 )
             }

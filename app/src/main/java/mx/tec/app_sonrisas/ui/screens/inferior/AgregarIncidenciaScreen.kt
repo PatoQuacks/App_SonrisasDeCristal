@@ -35,29 +35,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mx.tec.app_sonrisas.data.model.TipoIncidencia
-import mx.tec.app_sonrisas.ui.components.SelectorFecha
 import mx.tec.app_sonrisas.ui.viewmodel.FormularioIncidenciaUiState
-import java.time.LocalDate
 
 @Composable
 fun AgregarIncidenciaScreen(
     estado: FormularioIncidenciaUiState,
     guardando: Boolean,
-    guardadoLocalPendiente: Boolean,
     errorGuardar: String?,
     onReintentar: () -> Unit,
-    onReintentarGuardadoLocal: () -> Unit,
     onCancelar: () -> Unit,
-    onGuardar: (Int, List<Int>, String, LocalDate) -> Unit,
+    onGuardar: (Int, List<Int>, String) -> Unit,
 ) {
     var tipoId by rememberSaveable { mutableStateOf<Int?>(null) }
     var empleadosIds by rememberSaveable { mutableStateOf(intArrayOf()) }
     var busqueda by rememberSaveable { mutableStateOf("") }
     var descripcion by rememberSaveable { mutableStateOf("") }
-    var diaIncidente by rememberSaveable { mutableStateOf<Long?>(null) }
     var mostrarValidacion by rememberSaveable { mutableStateOf(false) }
 
-    val fecha = diaIncidente?.let(LocalDate::ofEpochDay)
     val lista = rememberLazyListState()
     val alcance = rememberCoroutineScope()
     val opciones = estado as? FormularioIncidenciaUiState.Disponible
@@ -68,22 +62,6 @@ fun AgregarIncidenciaScreen(
     val colores = MaterialTheme.colorScheme
 
     BackHandler(enabled = guardando) {}
-
-    if (guardadoLocalPendiente) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        ) {
-            Text(errorGuardar ?: "Guardando la descripción y la fecha en el dispositivo.")
-            Button(onClick = onReintentarGuardadoLocal, enabled = !guardando) {
-                Text(if (guardando) "Guardando…" else "Reintentar guardado local")
-            }
-            TextButton(onClick = onCancelar, enabled = !guardando) {
-                Text("Volver al historial")
-            }
-        }
-        return
-    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -140,18 +118,9 @@ fun AgregarIncidenciaScreen(
                                 supportingText = {
                                     Text(
                                         if (errorDescripcion) "Escribe la descripción del incidente."
-                                        else "La descripción y la fecha se guardan en este dispositivo.",
+                                        else "La fecha y la hora se asignan al guardar.",
                                     )
                                 },
-                            )
-                            SelectorFecha(
-                                etiqueta = "Fecha del incidente",
-                                fecha = fecha,
-                                habilitado = !guardando,
-                                onSeleccionar = { diaIncidente = it.toEpochDay() },
-                                error = if (mostrarValidacion && fecha == null) {
-                                    "Selecciona la fecha del incidente."
-                                } else null,
                             )
                             Text("Personal involucrado", style = MaterialTheme.typography.titleSmall)
                             if (estado.empleados.isNotEmpty()) {
@@ -217,7 +186,7 @@ fun AgregarIncidenciaScreen(
         }
 
         if (errorGuardar != null) Text(errorGuardar, color = colores.error)
-        if (tipoId != null || empleadosIds.isNotEmpty() || descripcion.isNotBlank() || fecha != null) {
+        if (tipoId != null || empleadosIds.isNotEmpty() || descripcion.isNotBlank()) {
             TextButton(onClick = onCancelar, enabled = !guardando) {
                 Text("Eliminar Incidente", color = colores.error)
             }
@@ -229,8 +198,8 @@ fun AgregarIncidenciaScreen(
             Button(
                 onClick = {
                     mostrarValidacion = true
-                    if (tipo != null && idsSeleccionados.isNotEmpty() && descripcion.isNotBlank() && fecha != null) {
-                        onGuardar(tipo.id, idsSeleccionados, descripcion, fecha)
+                    if (tipo != null && idsSeleccionados.isNotEmpty() && descripcion.isNotBlank()) {
+                        onGuardar(tipo.id, idsSeleccionados, descripcion)
                     } else {
                         alcance.launch { lista.animateScrollToItem(0) }
                     }
