@@ -2,7 +2,9 @@ package mx.tec.app_sonrisas.data.remote
 
 import kotlinx.serialization.json.JsonObject
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
+import mx.tec.app_sonrisas.data.model.AsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
+import mx.tec.app_sonrisas.data.model.CoordinadoresResponse
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionResponse
 import mx.tec.app_sonrisas.data.model.CrearIncidenciaRequest
@@ -10,10 +12,14 @@ import mx.tec.app_sonrisas.data.model.CrearIncidenciaResponse
 import mx.tec.app_sonrisas.data.model.CrearSalaRequest
 import mx.tec.app_sonrisas.data.model.CrearSalaResponse
 import mx.tec.app_sonrisas.data.model.EmployeesDataResponse
+import mx.tec.app_sonrisas.data.model.HorariosSucursalResponse
 import mx.tec.app_sonrisas.data.model.IncidenciasResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
+import mx.tec.app_sonrisas.data.model.RegistrarAsistenciaSucursalRequest
+import mx.tec.app_sonrisas.data.model.RegistrarSalidasSucursalRequest
+import mx.tec.app_sonrisas.data.model.RegistroAsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
 import mx.tec.app_sonrisas.data.model.SalasResponse
 import mx.tec.app_sonrisas.data.model.TiposIncidenciaResponse
@@ -21,6 +27,7 @@ import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -38,6 +45,10 @@ interface ApiService {
     @GET("session")
     suspend fun perfil(@Header("Authorization") auth: String): ApiResponse<PerfilData>
 
+    // Enviamos el token para ser invalidado
+    @DELETE("session")
+    suspend fun logoff(@Header("Authorization") auth: String): NoDataApiResponse
+
     @GET("employee/me/schedule")
     suspend fun turnoPersonal(
         @Header("Authorization") auth: String,
@@ -48,6 +59,30 @@ interface ApiService {
         @Header("Authorization") auth: String,
         @Query("date") fecha: String? = null,
     ): ApiResponse<AsistenciaPersonalResponse>
+
+    @GET("attendance")
+    suspend fun asistenciaSucursal(
+        @Header("Authorization") auth: String,
+        @Query("date") fecha: String,
+        @Query("subsidiary_id") sucursalId: Int?,
+    ): ApiResponse<AsistenciaSucursalResponse>
+
+    @POST("attendance")
+    suspend fun registrarAsistenciaSucursal(
+        @Header("Authorization") auth: String,
+        @Body datos: RegistrarAsistenciaSucursalRequest,
+    ): ApiResponse<RegistroAsistenciaSucursalResponse>
+
+    @POST("attendance/exit")
+    suspend fun registrarSalidasSucursal(
+        @Header("Authorization") auth: String,
+        @Body datos: RegistrarSalidasSucursalRequest,
+    ): ApiResponse<RegistroAsistenciaSucursalResponse>
+
+    @GET("schedule")
+    suspend fun listarHorarios(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<HorariosSucursalResponse>
 
     @POST("attendance/me")
     suspend fun registrarEntradaPersonal(
@@ -75,6 +110,20 @@ interface ApiService {
 
     @GET("room")
     suspend fun listarSalas(@Header("Authorization") auth: String): ApiResponse<SalasResponse>
+
+    @GET("coordinator")
+    suspend fun listarCoordinadores(
+        @Header("Authorization") auth: String,
+        @Query("subsidiary_id") sucursalId: Int,
+        @Query("offset") offset: Int,
+    ): ApiResponse<CoordinadoresResponse>
+
+    @GET("coordinator/{id}/incident")
+    suspend fun listarIncidentesCoordinador(
+        @Header("Authorization") auth: String,
+        @Path("id") coordinadorId: Int,
+        @Query("offset") offset: Int,
+    ): ApiResponse<IncidenciasResponse>
 
     @GET("incident")
     suspend fun listarIncidencias(

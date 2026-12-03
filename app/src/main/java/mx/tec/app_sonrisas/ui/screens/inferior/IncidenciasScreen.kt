@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import mx.tec.app_sonrisas.data.model.IncidenciaApi
-import mx.tec.app_sonrisas.data.repository.DetalleIncidenciaLocal
 import mx.tec.app_sonrisas.ui.viewmodel.IncidenciasUiState
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -38,8 +37,6 @@ import java.util.Locale
 
 private val formatoFechaIncidente =
     DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.forLanguageTag("es-MX"))
-private val formatoFechaLocal =
-    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es-MX"))
 
 @Composable
 fun IncidenciasScreen(
@@ -59,7 +56,7 @@ fun IncidenciasScreen(
         }
         if (estado is IncidenciasUiState.Disponible && estado.errorLecturaLocal) {
             Text(
-                "No se pudieron leer la descripción y la fecha guardadas en este dispositivo.",
+                "No se pudieron leer las descripciones guardadas en este dispositivo.",
                 modifier = Modifier.padding(horizontal = 16.dp),
                 color = MaterialTheme.colorScheme.error,
             )
@@ -102,7 +99,7 @@ private fun ContenidoIncidencias(
                 }
             } else {
                 HistorialIncidencias(
-                    historial.incidencias, historial.total, zonaSucursal, estado.detallesLocales,
+                    historial.incidencias, historial.total, zonaSucursal, estado.descripcionesLocales,
                 )
             }
         }
@@ -114,7 +111,7 @@ private fun HistorialIncidencias(
     incidencias: List<IncidenciaApi>,
     total: Int,
     zonaSucursal: ZoneId?,
-    detallesLocales: Map<Int, DetalleIncidenciaLocal>,
+    descripcionesLocales: Map<Int, String>,
 ) {
     var seleccionadaId by rememberSaveable { mutableStateOf<Int?>(null) }
 
@@ -124,7 +121,6 @@ private fun HistorialIncidencias(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(incidencias, key = { it.id }) { incidencia ->
-            val detalle = detallesLocales[incidencia.id]
             OutlinedCard(
                 onClick = { seleccionadaId = incidencia.id },
                 modifier = Modifier.fillMaxWidth(),
@@ -135,13 +131,13 @@ private fun HistorialIncidencias(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = detalle?.fecha?.format(formatoFechaLocal)
-                            ?: formatearFechaIncidente(incidencia.fechaIncidente, zonaSucursal)
+                        text = formatearFechaIncidente(incidencia.fechaIncidente, zonaSucursal)
+                            ?: formatearFechaIncidente(incidencia.fechaRegistro, zonaSucursal)
                             ?: "Fecha de incidencia sin registrar",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    (detalle?.descripcion ?: incidencia.descripcion)?.takeIf { it.isNotBlank() }?.let {
+                    descripcionVisible(incidencia, descripcionesLocales)?.let {
                         Text(it, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
@@ -163,7 +159,6 @@ private fun HistorialIncidencias(
     }
 
     incidencias.firstOrNull { it.id == seleccionadaId }?.let { incidencia ->
-        val detalle = detallesLocales[incidencia.id]
         AlertDialog(
             onDismissRequest = { seleccionadaId = null },
             title = { Text(incidencia.tipo ?: "Incidencia #${incidencia.id}") },
@@ -172,16 +167,15 @@ private fun HistorialIncidencias(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    (detalle?.descripcion ?: incidencia.descripcion)?.takeIf { it.isNotBlank() }
-                        ?.let { Text(it) }
-                    val fecha = detalle?.fecha?.format(formatoFechaLocal)
-                        ?: formatearFechaIncidente(incidencia.fechaIncidente, zonaSucursal)
-                    fecha?.let { Text("Ocurrió el $it") }
+                    descripcionVisible(incidencia, descripcionesLocales)?.let { Text(it) }
+                    val fechaIncidente = formatearFechaIncidente(incidencia.fechaIncidente, zonaSucursal)
+                    val fechaRegistro = formatearFechaIncidente(incidencia.fechaRegistro, zonaSucursal)
+                    fechaIncidente?.let { Text("Ocurrió el $it") }
                     val empleados = incidencia.nombresEmpleados.joinToString(", ")
                     Text(if (empleados.isBlank()) "Sin empleados registrados" else "Personal involucrado: $empleados")
                     incidencia.registradoPor?.let { Text("Registró la incidencia: $it") }
-                    formatearFechaIncidente(incidencia.fechaRegistro, zonaSucursal)?.let {
-                        Text("Registro del $it")
+                    if (fechaRegistro != null && fechaRegistro != fechaIncidente) {
+                        Text("Registro del $fechaRegistro")
                     }
                 }
             },
@@ -191,6 +185,9 @@ private fun HistorialIncidencias(
         )
     }
 }
+
+private fun descripcionVisible(incidencia: IncidenciaApi, descripcionesLocales: Map<Int, String>): String? =
+    incidencia.descripcion?.takeIf { it.isNotBlank() } ?: descripcionesLocales[incidencia.id]
 
 private fun formatearFechaIncidente(valor: String?, zonaSucursal: ZoneId?): String? {
     if (valor == null) return null

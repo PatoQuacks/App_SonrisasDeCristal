@@ -9,7 +9,7 @@ import mx.tec.app_sonrisas.data.model.PerfilData
 // =========================================================================
 
 /**
- * Envoltorio estándar que regresa la API para todas sus respuestas.
+ * Envoltorio estándar que regresa la API para la mayoria de sus respuestas.
  */
 @Serializable
 data class ApiResponse<T>(
@@ -18,5 +18,12 @@ data class ApiResponse<T>(
     val data: T,
 )
 
-
+/**
+ * Envoltorio estándar que regresa la API para respuestas sin datos.
+ */
+@Serializable
+data class NoDataApiResponse(
+    val success: Boolean,
+    val message: String? = null,
+)
 

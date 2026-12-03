@@ -1,5 +1,6 @@
 package mx.tec.app_sonrisas.ui.screens.lateral
 
+import android.text.TextUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,7 +84,7 @@ fun AgregarEmpleadoScreen(
     val errorSala = if (salaSeleccionada == null) "Elige la sala" else null
     val errorHorario = if (horarioId == null) "Elige el turno" else null
     // El usuario puede ser cualquier nombre (sin espacios); solo se pide que no esté vacío.
-    val errorCorreo = if (correo.isBlank()) "Escribe el nombre de usuario del empleado" else null
+    val errorCorreo = if (correo.isBlank()) "Escribe el correo del empleado" else null
     val errorContrasena = if (contrasena.length < MIN_CARACTERES_CONTRASENA) {
         "La contraseña debe tener al menos $MIN_CARACTERES_CONTRASENA caracteres"
     } else {
@@ -180,7 +181,7 @@ fun AgregarEmpleadoScreen(
                 etiqueta = "Usuario",
                 valor = correo,
                 onCambio = { texto ->
-                    // Sin espacios; si cambia el usuario, se quita el aviso de "ya existe".
+                    // Sin espacios; si cambia el correo, se quita el aviso de "ya existe".
                     correo = texto.filterNot { it.isWhitespace() }
                     viewModel.limpiarErrorUsuario()
                 },

@@ -8,16 +8,25 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import mx.tec.app_sonrisas.data.model.AsistenciaPorEmpleado
 import mx.tec.app_sonrisas.data.model.CapacitacionEmpleado
 import mx.tec.app_sonrisas.data.model.Employee
+import mx.tec.app_sonrisas.data.model.EstadoAsistenciaPersonal
+import mx.tec.app_sonrisas.data.model.HorarioSucursal
+import mx.tec.app_sonrisas.data.model.MarcaAsistenciaSucursal
+import mx.tec.app_sonrisas.data.model.RegistrarAsistenciaSucursalRequest
+import mx.tec.app_sonrisas.data.model.RegistrarSalidasSucursalRequest
+import mx.tec.app_sonrisas.data.model.RegistroAsistenciaPersonal
 import mx.tec.app_sonrisas.data.model.Sala
+import mx.tec.app_sonrisas.data.repository.AsistenciaSucursalRepository
 import mx.tec.app_sonrisas.data.repository.EmpleadoRepository
 import mx.tec.app_sonrisas.navigation.NivelUsuario
 import retrofit2.HttpException
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
+import java.util.UUID
 
 private const val ID_SUCURSAL_SAN_PEDRO = 1
 
@@ -34,6 +43,48 @@ enum class EstadoAsistencia(val letra: String, val etiqueta: String) {
 data class RegistroAsistencia(
     val estado: EstadoAsistencia,
     val motivo: String = "",
+)
+
+internal data class AsistenciaSucursalDia(
+    val fecha: LocalDate,
+    val empleados: List<Employee>,
+    val registros: Map<Int, RegistroAsistencia>,
+    val salidas: Set<Int>,
+)
+
+internal fun resumirAsistenciaSucursal(
+    fecha: LocalDate,
+    filas: List<AsistenciaPorEmpleado>,
+): AsistenciaSucursalDia {
+    val dia = fecha.toString()
+    val registros = mutableMapOf<Int, RegistroAsistencia>()
+    val salidas = mutableSetOf<Int>()
+    for (fila in filas) {
+        val id = fila.empleado.id
+        val marcas = fila.registros.filter { it.fecha == dia }
+        if (marcas.any { it.estado == EstadoAsistenciaPersonal.EXITED }) salidas.add(id)
+        val marca = marcas.filter { it.estado != EstadoAsistenciaPersonal.EXITED }.maxByOrNull { it.id }
+        marca?.comoRegistroAsistencia()?.let { registros[id] = it }
+    }
+    return AsistenciaSucursalDia(fecha, filas.map { it.empleado }, registros, salidas)
+}
+
+private fun RegistroAsistenciaPersonal.comoRegistroAsistencia(): RegistroAsistencia? {
+    val estadoUi = when (estado) {
+        EstadoAsistenciaPersonal.ON_TIME -> EstadoAsistencia.Presente
+        EstadoAsistenciaPersonal.LATE -> EstadoAsistencia.Tardanza
+        EstadoAsistenciaPersonal.ABSENT -> EstadoAsistencia.Ausente
+        EstadoAsistenciaPersonal.EXITED -> return null
+    }
+    return RegistroAsistencia(estadoUi, motivo.orEmpty())
+}
+
+private data class ConsultaAsistenciaSucursal(val token: String?, val sucursalId: Int?, val fecha: LocalDate)
+
+private data class MarcaPendiente(
+    val empleadoId: Int,
+    val estado: EstadoAsistenciaPersonal,
+    val motivo: String? = null,
 )
 
 // Un renglón de "Turnos de hoy" en Inicio: cuántos del turno llegaron y cuántos son.
@@ -59,6 +110,7 @@ data class ResumenInicio(
 
 class PersonalViewModel(
     private val repository: EmpleadoRepository = EmpleadoRepository(),
+    private val asistenciaRepository: AsistenciaSucursalRepository = AsistenciaSucursalRepository(),
 ) : ViewModel() {
     var empleados: List<Employee> by mutableStateOf(emptyList())
         private set
@@ -205,26 +257,72 @@ class PersonalViewModel(
         empleadoRecienAgregado = null
     }
 
-    // Da de baja a un empleado y lo retira de los registros locales de asistencia y salidas.
+    // Retira al empleado de las listas que ya están cargadas.
     fun eliminarEmpleado(id: Int) {
         empleados = empleados.filterNot { it.id == id }
-        asistenciasPorFecha = asistenciasPorFecha.mapValues { (_, registros) -> registros - id }
-        salidasPorFecha = salidasPorFecha.mapValues { (_, salidas) -> salidas - id }
+        asistenciaSucursal = asistenciaSucursal?.let {
+            it.copy(
+                empleados = it.empleados.filterNot { empleado -> empleado.id == id },
+                registros = it.registros - id,
+                salidas = it.salidas - id,
+            )
+        }
     }
 
-    // La asistencia empieza vacía (Inicio en 0) y se llena con lo que se guarda en Asistencia.
-    private var asistenciasPorFecha by mutableStateOf<Map<LocalDate, Map<Int, RegistroAsistencia>>>(emptyMap())
+    private var asistenciaSucursal by mutableStateOf<AsistenciaSucursalDia?>(null)
+    private var consultaAsistencia: ConsultaAsistenciaSucursal? = null
+    private var versionConsulta = 0
+    private val uuidsPendientes = mutableMapOf<MarcaPendiente, String>()
+    var guardandoAsistenciaSucursal by mutableStateOf(false)
+        private set
 
-    private var salidasPorFecha by mutableStateOf<Map<LocalDate, Map<Int, LocalDateTime>>>(emptyMap())
+    var horariosAsistencia by mutableStateOf(emptyList<HorarioSucursal>())
+        private set
 
-    val asistencia: Map<Int, RegistroAsistencia>
-        get() = asistenciaDelDia(LocalDate.now())
+    suspend fun cargarAsistenciaSucursal(token: String?, sucursalId: Int?, fecha: LocalDate): Boolean {
+        val consulta = ConsultaAsistenciaSucursal(token, sucursalId, fecha)
+        if (consultaAsistencia != consulta) {
+            asistenciaSucursal = null
+            consultaAsistencia = consulta
+            uuidsPendientes.clear()
+        }
+        if (token.isNullOrBlank()) return false
+        val version = ++versionConsulta
+        return try {
+            val filas = asistenciaRepository.obtenerAsistencia(token, sucursalId, fecha)
+            if (version == versionConsulta && consultaAsistencia == consulta) {
+                asistenciaSucursal = resumirAsistenciaSucursal(fecha, filas)
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun cargarHorariosAsistencia(token: String?) {
+        horariosAsistencia = if (token.isNullOrBlank()) emptyList() else try {
+            asistenciaRepository.obtenerHorarios(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun empleadosParaAsistencia(fecha: LocalDate): List<Employee> =
+        asistenciaSucursal?.takeIf { it.fecha == fecha }?.empleados
+            ?: empleados.filter { it.roleId == NivelUsuario.EMPLEADO }
+
+    fun asistenciaSucursalDelDia(fecha: LocalDate): Map<Int, RegistroAsistencia> =
+        asistenciaSucursal?.takeIf { it.fecha == fecha }?.registros.orEmpty()
 
     // Resumen para Inicio. Lee estados de Compose (empleados y asistencia), así que Inicio
     // se vuelve a dibujar solo cuando cambian. Las capacitaciones llegan de CapacitacionesViewModel.
     fun resumenDelDia(fecha: LocalDate, capacitaciones: List<CapacitacionEmpleado>): ResumenInicio {
         val idsActuales = empleados.map { it.id }.toSet()
-        val registros = asistenciaDelDia(fecha).filterKeys { it in idsActuales }
+        val registros = asistenciaSucursalDelDia(fecha).filterKeys { it in idsActuales }
         fun cuantos(estado: EstadoAsistencia) = registros.values.count { it.estado == estado }
 
         val llegaron = registros.filterValues {
@@ -264,35 +362,147 @@ class PersonalViewModel(
         )
     }
 
-    fun asistenciaDelDia(fecha: LocalDate): Map<Int, RegistroAsistencia> {
-        return asistenciasPorFecha[fecha].orEmpty()
-    }
-
-    fun guardarAsistencia(registros: Map<Int, RegistroAsistencia>, fecha: LocalDate) {
-        asistenciasPorFecha = asistenciasPorFecha + (fecha to registros.toMap())
-    }
-
     fun empleadosConSalidaPendiente(fecha: LocalDate): List<Employee> {
-        val asistenciaDelDia = asistenciaDelDia(fecha)
-        val salidas = salidasPorFecha[fecha].orEmpty()
-        return empleados.filter { empleado ->
-            val estado = asistenciaDelDia[empleado.id]?.estado
+        val dia = asistenciaSucursal?.takeIf { it.fecha == fecha } ?: return emptyList()
+        return dia.empleados.filter { empleado ->
+            val estado = dia.registros[empleado.id]?.estado
             (estado == EstadoAsistencia.Presente || estado == EstadoAsistencia.Tardanza) &&
-                empleado.id !in salidas
+                empleado.id !in dia.salidas
         }
     }
 
-    fun guardarSalidas(fecha: LocalDate, empleadosMarcados: Set<Int>): Int {
-        val ahora = LocalDateTime.now()
-        if (fecha != ahora.toLocalDate()) return 0
-
-        val nuevasSalidas = empleadosConSalidaPendiente(fecha)
-            .filter { it.id in empleadosMarcados }
-            .associate { it.id to ahora }
-        if (nuevasSalidas.isNotEmpty()) {
-            val salidasDelDia = salidasPorFecha[fecha].orEmpty() + nuevasSalidas
-            salidasPorFecha = salidasPorFecha + (fecha to salidasDelDia)
+    fun guardarAsistenciaSucursal(
+        token: String?,
+        sucursalId: Int?,
+        fecha: LocalDate,
+        zona: ZoneId,
+        cambios: Map<Int, RegistroAsistencia>,
+        onResultado: (Int, String?) -> Unit,
+    ) {
+        val marcas = cambios.map { (id, registro) ->
+            val estado = when (registro.estado) {
+                EstadoAsistencia.Presente -> EstadoAsistenciaPersonal.ON_TIME
+                EstadoAsistencia.Tardanza -> EstadoAsistenciaPersonal.LATE
+                EstadoAsistencia.Ausente -> EstadoAsistenciaPersonal.ABSENT
+            }
+            MarcaPendiente(id, estado, registro.motivo.trim().takeIf { it.isNotEmpty() })
         }
-        return nuevasSalidas.size
+        if (marcas.any { it.estado == EstadoAsistenciaPersonal.ABSENT && it.motivo == null }) {
+            onResultado(0, "Escribe el motivo de cada ausencia antes de guardar.")
+            return
+        }
+        if (marcas.any { (it.motivo?.length ?: 0) > 255 }) {
+            onResultado(0, "El motivo debe tener como máximo 255 caracteres.")
+            return
+        }
+        guardarLoteAsistencia(token, sucursalId, fecha, zona, marcas, onResultado)
+    }
+
+    fun guardarSalidasSucursal(
+        token: String?,
+        sucursalId: Int?,
+        fecha: LocalDate,
+        zona: ZoneId,
+        empleadosIds: Set<Int>,
+        onResultado: (Int, String?) -> Unit,
+    ) {
+        val marcas = empleadosIds.map { MarcaPendiente(it, EstadoAsistenciaPersonal.EXITED) }
+        guardarLoteAsistencia(token, sucursalId, fecha, zona, marcas, onResultado)
+    }
+
+    private fun guardarLoteAsistencia(
+        token: String?,
+        sucursalId: Int?,
+        fecha: LocalDate,
+        zona: ZoneId,
+        marcas: List<MarcaPendiente>,
+        onResultado: (Int, String?) -> Unit,
+    ) {
+        if (guardandoAsistenciaSucursal || marcas.isEmpty()) return
+        if (token.isNullOrBlank()) {
+            onResultado(0, "Vuelve a iniciar sesión para guardar.")
+            return
+        }
+        val consulta = ConsultaAsistenciaSucursal(token, sucursalId, fecha)
+        val sonSalidas = marcas.first().estado == EstadoAsistenciaPersonal.EXITED
+        guardandoAsistenciaSucursal = true
+        viewModelScope.launch {
+            val confirmadas = try {
+                if (asistenciaSucursal == null && consultaAsistencia == consulta && fecha == LocalDate.now(zona)) {
+                    cargarAsistenciaSucursal(token, sucursalId, fecha)
+                }
+                if (fecha != LocalDate.now(zona)) {
+                    onResultado(0, "Cambió el día. Revisa la asistencia de hoy antes de guardar.")
+                    return@launch
+                }
+                val dia = asistenciaSucursal?.takeIf { consultaAsistencia == consulta }
+                if (dia == null) {
+                    onResultado(0, "No se pudo verificar la asistencia del día. Intenta de nuevo.")
+                    return@launch
+                }
+                val elegibles = if (sonSalidas) {
+                    empleadosConSalidaPendiente(fecha).map { it.id }.toSet()
+                } else {
+                    dia.empleados.map { it.id }.toSet() - dia.registros.keys - dia.salidas
+                }
+                val empleadosIds = marcas.map { it.empleadoId }
+                if (empleadosIds.any { it !in elegibles }) {
+                    onResultado(0, "La asistencia cambió. Revisa la selección antes de guardar.")
+                    return@launch
+                }
+                val uuids = marcas.map { uuidsPendientes.getOrPut(it) { UUID.randomUUID().toString() } }
+                val registros = if (sonSalidas) {
+                    asistenciaRepository.registrarSalidas(token, RegistrarSalidasSucursalRequest(empleadosIds, uuids))
+                } else {
+                    val entradas = marcas.zip(uuids) { marca, uuid ->
+                        MarcaAsistenciaSucursal(marca.empleadoId, marca.estado, marca.motivo, uuid)
+                    }
+                    asistenciaRepository.registrarAsistencia(token, RegistrarAsistenciaSucursalRequest(entradas))
+                }
+                check(registros.size == empleadosIds.size && registros.map { it.empleadoId }.toSet() == empleadosIds.toSet())
+                if (consultaAsistencia == consulta) {
+                    aplicarMarcasConfirmadas(fecha, registros)
+                    marcas.forEach { uuidsPendientes.remove(it) }
+                }
+                registros
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val codigo = (e as? HttpException)?.code()
+                if (codigo == 409 && consultaAsistencia == consulta) {
+                    cargarAsistenciaSucursal(token, sucursalId, fecha)
+                }
+                val mensaje = when (codigo) {
+                    400, 422 -> "La API rechazó los datos. Revisa los estados y motivos."
+                    401 -> "Tu sesión expiró. Vuelve a iniciar sesión."
+                    403 -> "Tu cuenta no tiene permiso para guardar asistencia para esta selección."
+                    409 -> "Hay un conflicto con la asistencia del día. Revisa la selección antes de reintentar."
+                    else -> "No se pudo confirmar el registro. Puedes volver a intentar."
+                }
+                onResultado(0, mensaje)
+                return@launch
+            } finally {
+                guardandoAsistenciaSucursal = false
+            }
+            val fechaConfirmada = confirmadas.firstOrNull { it.fecha != fecha.toString() }?.fecha
+            onResultado(confirmadas.size, fechaConfirmada?.let { "La API registró la asistencia con fecha $it." })
+            if (consultaAsistencia == consulta) cargarAsistenciaSucursal(token, sucursalId, fecha)
+        }
+    }
+
+    private fun aplicarMarcasConfirmadas(fecha: LocalDate, marcas: List<RegistroAsistenciaPersonal>) {
+        val dia = asistenciaSucursal ?: return
+        if (dia.fecha != fecha) return
+        // Una consulta iniciada antes del POST podría devolver la versión anterior.
+        versionConsulta++
+        val registros = dia.registros.toMutableMap()
+        val salidas = dia.salidas.toMutableSet()
+        for (marca in marcas) {
+            val id = marca.empleadoId ?: continue
+            if (marca.fecha != fecha.toString()) continue
+            val registro = marca.comoRegistroAsistencia()
+            if (registro != null) registros[id] = registro else salidas.add(id)
+        }
+        asistenciaSucursal = dia.copy(registros = registros, salidas = salidas)
     }
 }

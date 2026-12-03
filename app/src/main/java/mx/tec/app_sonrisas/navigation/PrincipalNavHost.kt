@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -14,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import kotlinx.coroutines.delay
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.Usuario
 import mx.tec.app_sonrisas.data.repository.AmbitoIncidenciasLocal
@@ -47,6 +53,8 @@ import mx.tec.app_sonrisas.ui.viewmodel.IncidenciasViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.PersonalViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.ResponsableViewModel
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 
 // Navegación de NIVEL 2: las pantallas que viven dentro de la parte principal.
@@ -59,11 +67,11 @@ fun PrincipalNavHost(
     modifier: Modifier = Modifier,
 ) {
     val personal: PersonalViewModel = viewModel()
-    // Datos compartidos por las pantallas del Responsable (coordinadores, permisos...).
-    val responsable: ResponsableViewModel = viewModel()
     val empleado = usuario?.takeIf { it.roleId == NivelUsuario.EMPLEADO }
     val esResponsable = usuario?.roleId == NivelUsuario.RESPONSABLE
     val sucursalId = usuario?.sucursal?.id
+    val responsable: ResponsableViewModel = viewModel(key = "responsable-${usuario?.id}-$sucursalId")
+    val zonaSucursal = usuario?.sucursal?.zonaId ?: ZoneId.systemDefault()
     val puedeCrearCapacitacion = esResponsable && sucursalId != null && !token.isNullOrBlank()
     val capacitaciones: CapacitacionesViewModel =
         viewModel(key = "capacitaciones-${usuario?.id}-$sucursalId")
@@ -131,35 +139,77 @@ fun PrincipalNavHost(
             InicioScreen(
                 nombreResponsable = responsable.nombreResponsable,
                 plantel = responsable.plantel,
-                resumen = personal.resumenDelDia(LocalDate.now(), capacitaciones.capacitaciones),
+                resumen = personal.resumenDelDia(LocalDate.now(zonaSucursal), capacitaciones.capacitaciones),
                 onVerAusencias = { navController.navegarAPantalla(Pantalla.Asistencia) },
                 onVerCapacitaciones = { navController.navegarAPantalla(Pantalla.Capacitaciones) },
             )
         }
-        composable(Pantalla.Asistencia.route) {
-            val fecha = LocalDate.now()
-            AsistenciaScreen(
-                empleados = personal.empleados,
-                nombresRoles = personal.nombresRoles,
-                asistenciaGuardada = personal.asistenciaDelDia(fecha),
-                onCancelar = { navController.popBackStack() },
-                onGuardar = { registros ->
-                    personal.guardarAsistencia(registros, fecha)
-                },
-                onAbrirSalidas = { cambios ->
-                    if (cambios != null) personal.guardarAsistencia(cambios, fecha)
+        composable(Pantalla.Asistencia.route) { entrada ->
+            val ahora by produceState(LocalDateTime.now(zonaSucursal), zonaSucursal) {
+                while (true) {
+                    value = LocalDateTime.now(zonaSucursal).withNano(0)
+                    delay(1_000L)
+                }
+            }
+            val fecha = ahora.toLocalDate()
+            val contexto = LocalContext.current
+            LaunchedEffect(token, sucursalId, fecha) {
+                if (!personal.cargarAsistenciaSucursal(token, sucursalId, fecha)) {
+                    Toast.makeText(contexto, "No se pudo actualizar la asistencia desde la API.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            LaunchedEffect(token) { personal.cargarHorariosAsistencia(token) }
+            val abrirSalidas = {
+                if (navController.currentBackStackEntry == entrada) {
                     navController.navigate(Pantalla.Salidas.route) { launchSingleTop = true }
+                }
+            }
+            AsistenciaScreen(
+                empleados = personal.empleadosParaAsistencia(fecha),
+                horarios = personal.horariosAsistencia,
+                ahora = ahora,
+                nombresRoles = personal.nombresRoles,
+                asistenciaGuardada = personal.asistenciaSucursalDelDia(fecha),
+                guardando = personal.guardandoAsistenciaSucursal,
+                onCancelar = { navController.popBackStack() },
+                onGuardar = { registros, continuar, confirmar ->
+                    personal.guardarAsistenciaSucursal(token, sucursalId, fecha, zonaSucursal, registros) { total, aviso ->
+                        Toast.makeText(contexto, aviso ?: "Asistencia guardada", Toast.LENGTH_SHORT).show()
+                        if (total > 0) {
+                            confirmar()
+                            if (continuar) abrirSalidas()
+                        }
+                    }
                 },
+                onAbrirSalidas = abrirSalidas,
             )
         }
         composable(Pantalla.Salidas.route) {
-            val fecha = LocalDate.now()
+            val contexto = LocalContext.current
+            val fecha by produceState(LocalDate.now(zonaSucursal), zonaSucursal) {
+                while (true) {
+                    value = LocalDate.now(zonaSucursal)
+                    delay(1_000L)
+                }
+            }
+            LaunchedEffect(token, sucursalId, fecha) {
+                if (!personal.cargarAsistenciaSucursal(token, sucursalId, fecha)) {
+                    Toast.makeText(contexto, "No se pudo actualizar la lista de salidas.", Toast.LENGTH_SHORT).show()
+                }
+            }
             SalidasScreen(
                 fecha = fecha,
                 empleados = personal.empleadosConSalidaPendiente(fecha),
                 nombresRoles = personal.nombresRoles,
+                guardando = personal.guardandoAsistenciaSucursal,
                 onCancelar = { navController.popBackStack() },
-                onGuardar = { marcados -> personal.guardarSalidas(fecha, marcados) },
+                onGuardar = { marcados, confirmar ->
+                    personal.guardarSalidasSucursal(token, sucursalId, fecha, zonaSucursal, marcados) { total, aviso ->
+                        val mensaje = aviso ?: if (total == 1) "Salida registrada" else "$total salidas registradas"
+                        Toast.makeText(contexto, mensaje, Toast.LENGTH_SHORT).show()
+                        if (total > 0) confirmar()
+                    }
+                },
             )
         }
         if (puedeCrearCapacitacion) {
@@ -218,13 +268,11 @@ fun PrincipalNavHost(
                 AgregarIncidenciaScreen(
                     estado = incidencias.formulario,
                     guardando = incidencias.guardando,
-                    guardadoLocalPendiente = incidencias.guardadoLocalPendiente,
                     errorGuardar = incidencias.errorGuardar,
                     onReintentar = { incidencias.cargarFormulario(token, sucursalId) },
-                    onReintentarGuardadoLocal = { incidencias.reintentarGuardadoLocal(token) },
                     onCancelar = { navController.popBackStack() },
-                    onGuardar = { tipoId, empleadosIds, descripcion, fecha ->
-                        incidencias.guardar(token, ambito, tipoId, empleadosIds, descripcion, fecha)
+                    onGuardar = { tipoId, empleadosIds, descripcion ->
+                        incidencias.guardar(token, ambito, tipoId, empleadosIds, descripcion)
                     },
                 )
             }
@@ -262,7 +310,7 @@ fun PrincipalNavHost(
                 EmpleadosScreen(
                     empleados = personal.empleados,
                     nombresRoles = personal.nombresRoles,
-                    asistencia = personal.asistencia,
+                    asistencia = personal.asistenciaSucursalDelDia(LocalDate.now(zonaSucursal)),
                     horarios = personal.horarios,
                     onEliminar = { empleado -> personal.eliminarEmpleado(empleado.id) },
                 )
@@ -277,24 +325,29 @@ fun PrincipalNavHost(
             }
         }
         composable(Pantalla.Coordinadores.route) {
+            var reintento by remember { mutableIntStateOf(0) }
+            val fecha = LocalDate.now(zonaSucursal)
+            LaunchedEffect(token, sucursalId, fecha, reintento) {
+                responsable.cargarCoordinadores(token, sucursalId, fecha)
+            }
             CoordinadoresScreen(
                 coordinadores = responsable.coordinadores,
-                permisos = responsable.permisos,
+                permisosActivos = responsable.permisosDemostracion.size,
                 totalPermisos = responsable.totalPermisos,
-                nombreResponsable = responsable.nombreResponsable,
-                plantel = responsable.plantel,
-                // navigate "normal": con el botón atrás se regresa a Coordinadores.
-                onVerPermisos = { nombre ->
-                    responsable.seleccionarCoordinador(nombre)
+                cargando = responsable.cargandoCoordinadores,
+                error = responsable.errorCoordinadores,
+                incidentes = responsable.incidentes,
+                zonaSucursal = zonaSucursal,
+                nombreResponsable = usuario?.nombre ?: "Responsable",
+                plantel = usuario?.sucursal?.nombre ?: "Sucursal",
+                onVerPermisos = { id ->
+                    responsable.seleccionarCoordinador(id)
                     navController.navigate(Pantalla.PermisosCoordinadores.route) {
                         launchSingleTop = true
                     }
                 },
-                onAsignar = {
-                    navController.navigate(Pantalla.AgregarEmpleado.route) {
-                        launchSingleTop = true
-                    }
-                },
+                onReintentar = { reintento++ },
+                onCargarIncidentes = { id -> responsable.cargarIncidentes(token, id) },
             )
         }
         composable(Pantalla.Salas.route) {
@@ -310,15 +363,16 @@ fun PrincipalNavHost(
         }
         composable(Pantalla.PermisosCoordinadores.route) {
             val coordinador = responsable.coordinadorSeleccionado
+            if (coordinador == null) {
+                LaunchedEffect(Unit) { navController.regresarA(Pantalla.Coordinadores) }
+                return@composable
+            }
             PermisosCoordinadoresScreen(
                 coordinador = coordinador,
                 gruposDePermisos = responsable.gruposDePermisos,
-                permisosIniciales = responsable.permisosDe(coordinador.nombre),
+                permisosIniciales = responsable.permisosDemostracion,
                 onCancelar = { navController.regresarA(Pantalla.Coordinadores) },
-                onGuardar = { activos ->
-                    responsable.guardarPermisos(coordinador.nombre, activos)
-                    navController.regresarA(Pantalla.Coordinadores)
-                },
+                onGuardar = { navController.regresarA(Pantalla.Coordinadores) },
             )
         }
         composable(Pantalla.AgregarEmpleado.route) {

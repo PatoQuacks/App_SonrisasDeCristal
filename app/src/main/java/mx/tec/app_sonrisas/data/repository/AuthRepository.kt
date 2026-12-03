@@ -16,4 +16,10 @@ class AuthRepository(
 
     suspend fun obtenerPerfil(token: String): Usuario =
         api.perfil("Bearer $token").data.toUsuario()
+
+
+    suspend fun cerrarSesion(token: String){
+        api.logoff("Bearer $token")
+    }
+
 }
