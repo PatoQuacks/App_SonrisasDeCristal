@@ -44,6 +44,8 @@ data class RegistroAsistenciaPersonal(
     @SerialName("status") val estado: EstadoAsistenciaPersonal,
     @SerialName("occurred_at") val hora: String,
     @SerialName("work_date") val fecha: String,
+    @SerialName("reason") val motivo: String? = null,
+    @SerialName("employee_id") val empleadoId: Int? = null,
 )
 
 @Serializable

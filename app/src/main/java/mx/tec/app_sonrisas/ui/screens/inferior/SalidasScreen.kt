@@ -1,6 +1,6 @@
 package mx.tec.app_sonrisas.ui.screens.inferior
 
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +16,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,18 +37,23 @@ fun SalidasScreen(
     fecha: LocalDate,
     empleados: List<Employee>,
     nombresRoles: Map<Int, String>,
+    guardando: Boolean,
     onCancelar: () -> Unit,
-    onGuardar: (Set<Int>) -> Int,
+    onGuardar: (Set<Int>, onConfirmado: () -> Unit) -> Unit,
 ) {
     var marcados by remember(fecha) { mutableStateOf(emptySet<Int>()) }
-    val seleccion = empleados.map { it.id }.filter { it in marcados }.toSet()
+    val idsDisponibles = empleados.map { it.id }.toSet()
+    val seleccion = marcados intersect idsDisponibles
     val colores = MaterialTheme.colorScheme
-    val contexto = LocalContext.current
+
+    LaunchedEffect(idsDisponibles) { marcados = marcados intersect idsDisponibles }
+    BackHandler(enabled = guardando) {}
 
     Column(Modifier.fillMaxSize().background(colores.surface)) {
         EncabezadoPantalla {
             Button(
                 onClick = onCancelar,
+                enabled = !guardando,
                 modifier = Modifier.weight(0.43f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colores.onPrimaryContainer,
@@ -58,26 +63,17 @@ fun SalidasScreen(
                 Text("Cancelar")
             }
             Button(
-                onClick = {
-                    val total = onGuardar(seleccion)
-                    if (total > 0) marcados = emptySet()
-                    val mensaje = when (total) {
-                        0 -> "No se registraron salidas. Revisa la asistencia del día."
-                        1 -> "Salida registrada"
-                        else -> "$total salidas registradas"
-                    }
-                    Toast.makeText(contexto, mensaje, Toast.LENGTH_SHORT).show()
-                },
-                enabled = seleccion.isNotEmpty(),
+                onClick = { onGuardar(seleccion) { marcados = emptySet() } },
+                enabled = !guardando && seleccion.isNotEmpty(),
                 modifier = Modifier.weight(0.57f),
             ) {
-                Text("Guardar Cambios")
+                Text(if (guardando) "Guardando…" else "Guardar Cambios")
             }
         }
 
         Button(
             onClick = { marcados = empleados.map { it.id }.toSet() },
-            enabled = empleados.isNotEmpty(),
+            enabled = !guardando && empleados.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF278287),
@@ -109,6 +105,7 @@ fun SalidasScreen(
                         )
                         Checkbox(
                             checked = empleado.id in seleccion,
+                            enabled = !guardando,
                             onCheckedChange = { marcar ->
                                 marcados = if (marcar) marcados + empleado.id else marcados - empleado.id
                             },

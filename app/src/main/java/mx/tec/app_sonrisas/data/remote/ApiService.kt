@@ -2,6 +2,7 @@ package mx.tec.app_sonrisas.data.remote
 
 import kotlinx.serialization.json.JsonObject
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
+import mx.tec.app_sonrisas.data.model.AsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionResponse
@@ -10,10 +11,14 @@ import mx.tec.app_sonrisas.data.model.CrearIncidenciaResponse
 import mx.tec.app_sonrisas.data.model.CrearSalaRequest
 import mx.tec.app_sonrisas.data.model.CrearSalaResponse
 import mx.tec.app_sonrisas.data.model.EmployeesDataResponse
+import mx.tec.app_sonrisas.data.model.HorariosSucursalResponse
 import mx.tec.app_sonrisas.data.model.IncidenciasResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
+import mx.tec.app_sonrisas.data.model.RegistrarAsistenciaSucursalRequest
+import mx.tec.app_sonrisas.data.model.RegistrarSalidasSucursalRequest
+import mx.tec.app_sonrisas.data.model.RegistroAsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
 import mx.tec.app_sonrisas.data.model.SalasResponse
 import mx.tec.app_sonrisas.data.model.TiposIncidenciaResponse
@@ -48,6 +53,30 @@ interface ApiService {
         @Header("Authorization") auth: String,
         @Query("date") fecha: String? = null,
     ): ApiResponse<AsistenciaPersonalResponse>
+
+    @GET("attendance")
+    suspend fun asistenciaSucursal(
+        @Header("Authorization") auth: String,
+        @Query("date") fecha: String,
+        @Query("subsidiary_id") sucursalId: Int?,
+    ): ApiResponse<AsistenciaSucursalResponse>
+
+    @POST("attendance")
+    suspend fun registrarAsistenciaSucursal(
+        @Header("Authorization") auth: String,
+        @Body datos: RegistrarAsistenciaSucursalRequest,
+    ): ApiResponse<RegistroAsistenciaSucursalResponse>
+
+    @POST("attendance/exit")
+    suspend fun registrarSalidasSucursal(
+        @Header("Authorization") auth: String,
+        @Body datos: RegistrarSalidasSucursalRequest,
+    ): ApiResponse<RegistroAsistenciaSucursalResponse>
+
+    @GET("schedule")
+    suspend fun listarHorarios(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<HorariosSucursalResponse>
 
     @POST("attendance/me")
     suspend fun registrarEntradaPersonal(
