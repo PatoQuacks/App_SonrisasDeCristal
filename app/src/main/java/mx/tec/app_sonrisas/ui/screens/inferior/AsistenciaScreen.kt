@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -74,7 +75,7 @@ fun AsistenciaScreen(
     val fecha = ahora.toLocalDate()
     var cambios by remember(fecha) { mutableStateOf(emptyMap<Int, RegistroAsistencia>()) }
     var confirmarSalidas by remember(fecha) { mutableStateOf(false) }
-    var turnoSeleccionado by rememberSaveable { mutableStateOf(TODOS_LOS_TURNOS) }
+    var turnoSeleccionado by rememberSaveable { mutableStateOf(TURNO_ACTUAL) }
     val horarioSeleccionado = horarios.firstOrNull { it.id == turnoSeleccionado }
     val horariosActivos = if (turnoSeleccionado == TURNO_ACTUAL) {
         horarios.filter { it.estaActivo(ahora) }.map { it.id }.toSet()
@@ -162,8 +163,7 @@ fun AsistenciaScreen(
 
         val etiquetaTurno = when {
             horarioSeleccionado != null -> horarioSeleccionado.nombre
-            horariosActivos.isNotEmpty() -> "Turno actual"
-            turnoSeleccionado == TURNO_ACTUAL && horarios.isNotEmpty() -> "Todos los turnos · sin turno activo"
+            turnoSeleccionado == TURNO_ACTUAL -> "Turno actual"
             else -> "Todos los turnos"
         }
         SelectorTurnoAsistencia(etiquetaTurno, horarios) { turnoSeleccionado = it }
@@ -266,23 +266,24 @@ private fun SelectorTurnoAsistencia(
 ) {
     var abierto by remember { mutableStateOf(false) }
     Box(Modifier.padding(horizontal = 12.dp)) {
-        TextButton(onClick = { abierto = true }) {
+        OutlinedButton(onClick = { abierto = true }) {
             Text(etiqueta)
+            Spacer(Modifier.width(4.dp))
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
-            DropdownMenuItem(
-                text = { Text("Todos los turnos") },
-                onClick = {
-                    onSeleccionar(TODOS_LOS_TURNOS)
-                    abierto = false
-                },
-            )
             DropdownMenuItem(
                 text = { Text("Turno actual") },
                 enabled = horarios.isNotEmpty(),
                 onClick = {
                     onSeleccionar(TURNO_ACTUAL)
+                    abierto = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Todos los turnos") },
+                onClick = {
+                    onSeleccionar(TODOS_LOS_TURNOS)
                     abierto = false
                 },
             )
