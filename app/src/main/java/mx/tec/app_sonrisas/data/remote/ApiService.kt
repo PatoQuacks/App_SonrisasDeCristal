@@ -27,6 +27,7 @@ import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
@@ -43,6 +44,10 @@ interface ApiService {
     // Protegida: hay que mandar "Bearer <token>"
     @GET("session")
     suspend fun perfil(@Header("Authorization") auth: String): ApiResponse<PerfilData>
+
+    // Enviamos el token para ser invalidado
+    @DELETE("session")
+    suspend fun logoff(@Header("Authorization") auth: String): NoDataApiResponse
 
     @GET("employee/me/schedule")
     suspend fun turnoPersonal(

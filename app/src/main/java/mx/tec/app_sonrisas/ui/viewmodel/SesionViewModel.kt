@@ -1,6 +1,7 @@
 package mx.tec.app_sonrisas.ui.viewmodel
 
 import android.app.Application
+import android.util.Log.e
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +26,7 @@ data class SesionUiState(
 
 class SesionViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val repository = AuthRepository()
+    private val authRepo = AuthRepository()
     private val prefsRepo = PrefsRepository(app)
 
     private val _estado = MutableStateFlow(SesionUiState())
@@ -44,7 +45,7 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             try {
-                val usuario = repository.obtenerPerfil(prefs.token)
+                val usuario = authRepo.obtenerPerfil(prefs.token)
                 _estado.update {
                     it.copy(
                         verificandoSesion = false,
@@ -72,9 +73,9 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
             _estado.update { it.copy(cargando = true, error = null) }
             try {
                 // 1. Login: correo + password -> token
-                val token = repository.iniciarSesion(correo.trim(), password)
+                val token = authRepo.iniciarSesion(correo.trim(), password)
                 // 2. Con el token pedimos el perfil
-                val usuario = repository.obtenerPerfil(token)
+                val usuario = authRepo.obtenerPerfil(token)
                 prefsRepo.guardarSesion(
                     token = token,
                     correo = usuario.correo,
@@ -100,6 +101,17 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cerrarSesion() {
         viewModelScope.launch {
+            val token = _estado.value.token
+            // Posiblemente revisar si el cerrar sesion falla en el servidor, negar el cerrar sesion en general
+            if (!token.isNullOrBlank()) {
+                try {
+                    // Para pruebas de invalidacion de token
+                    // android.util.Log.d("Pruebas", "Token a invalidar: $token")
+                    authRepo.cerrarSesion(token)
+                } catch (e: Exception) {
+                    android.util.Log.e("SesionViewModel", "Error al cerrar sesión en el servidor", e)
+                }
+            }
             prefsRepo.cerrarSesion()
             _estado.value = SesionUiState(verificandoSesion = false)
         }
