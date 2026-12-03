@@ -4,101 +4,154 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-
-// Datos de las pantallas del Responsable que se comparten entre varias de ellas
-// (Inicio, Coordinadores, Permisos y Agregar sala).
-// Datos de ejemplo: todavía no hay base de datos.
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import mx.tec.app_sonrisas.data.model.EstadoAsistenciaPersonal
+import mx.tec.app_sonrisas.data.model.IncidenciaApi
+import mx.tec.app_sonrisas.data.repository.AsistenciaSucursalRepository
+import mx.tec.app_sonrisas.data.repository.CoordinadoresRepository
+import retrofit2.HttpException
+import java.time.LocalDate
 
 data class Coordinador(
+    val id: Int,
     val nombre: String,
     val area: String,
-    val empleadosACargo: Int,
-    val presentesHoy: Int,
-    val incidentes: List<String>,
+    val empleadosACargo: Int?,
+    val presentesHoy: Int?,
+    val totalIncidentes: Int,
 )
 
-class ResponsableViewModel : ViewModel() {
-
-    // Un solo lugar para el nombre del responsable y del plantel (antes Inicio decía
-    // "Carlos" y Coordinadores "Diego").
+class ResponsableViewModel(
+    private val repositorio: CoordinadoresRepository = CoordinadoresRepository(),
+    private val asistencia: AsistenciaSucursalRepository = AsistenciaSucursalRepository(),
+) : ViewModel() {
     val nombreResponsable = "Carlos"
     val plantel = "Plantel A"
 
-    val coordinadores = listOf(
-        Coordinador(
-            nombre = "Patricio",
-            area = "Turno matutino",
-            // Matutino: 11 empleados (igual que en Inicio) y hoy asistieron todos.
-            empleadosACargo = 11,
-            presentesHoy = 11,
-            incidentes = listOf(
-                "03 nov · Caída en el área de juegos",
-                "29 oct · Golpe leve durante una actividad",
-            ),
-        ),
-        Coordinador(
-            nombre = "Valeria Méndez",
-            area = "Turno vespertino",
-            empleadosACargo = 8,
-            // Vespertino: todavía no ha llegado nadie.
-            presentesHoy = 0,
-            incidentes = listOf("30 oct · Material dañado en la sala"),
-        ),
-    )
+    var coordinadores by mutableStateOf(emptyList<Coordinador>())
+        private set
+    var cargandoCoordinadores by mutableStateOf(true)
+        private set
+    var errorCoordinadores by mutableStateOf<String?>(null)
+        private set
+    var incidentes by mutableStateOf(emptyMap<Int, Result<List<IncidenciaApi>>>())
+        private set
 
-    // Permisos agrupados como en el diseño: grupo -> permisos del grupo.
-    val gruposDePermisos: List<Pair<String, List<String>>> = listOf(
+    private var ambito: Pair<String?, Int?>? = null
+    private var coordinadorSeleccionadoId by mutableStateOf<Int?>(null)
+
+    val coordinadorSeleccionado: Coordinador?
+        get() = coordinadores.firstOrNull { it.id == coordinadorSeleccionadoId }
+
+    val gruposDePermisos = listOf(
         "Personal" to listOf(
             "Ver listado de empleados",
             "Tomar asistencia",
             "Registrar incidencias",
             "Justificar faltas y retardos",
         ),
-        "Turnos" to listOf(
-            "Editar turnos de su equipo",
-        ),
-        "Información" to listOf(
-            "Descargar reportes del día",
-            "Ver datos personales",
-        ),
+        "Turnos" to listOf("Editar turnos de su equipo"),
+        "Información" to listOf("Descargar reportes del día", "Ver datos personales"),
     )
+    private val permisos = gruposDePermisos.flatMap { (_, lista) -> lista }
+    val totalPermisos = permisos.size
+    val permisosDemostracion = permisos.take(5).toSet()
 
-    val totalPermisos = gruposDePermisos.sumOf { (_, lista) -> lista.size }
+    suspend fun cargarCoordinadores(token: String?, sucursalId: Int?, fecha: LocalDate) {
+        val nuevoAmbito = token to sucursalId
+        if (ambito != nuevoAmbito) {
+            coordinadores = emptyList()
+            incidentes = emptyMap()
+            coordinadorSeleccionadoId = null
+            ambito = nuevoAmbito
+        }
 
-    // Nombre del coordinador -> permisos que tiene activos.
-    var permisos by mutableStateOf(
-        mapOf(
-            "Patricio" to setOf(
-                "Ver listado de empleados",
-                "Tomar asistencia",
-                "Registrar incidencias",
-                "Editar turnos de su equipo",
-            ),
-            "Valeria Méndez" to setOf(
-                "Ver listado de empleados",
-                "Tomar asistencia",
-                "Registrar incidencias",
-                "Justificar faltas y retardos",
-                "Editar turnos de su equipo",
-            ),
-        ),
-    )
-        private set
+        cargandoCoordinadores = true
+        errorCoordinadores = null
+        try {
+            if (token.isNullOrBlank() || sucursalId == null) {
+                errorCoordinadores = "Se necesita una sesión con sucursal para consultar coordinadores."
+                return
+            }
 
-    // Coordinador cuyos permisos se ven en "Permisos de Coordinadores".
-    // Si se entra desde el menú lateral, se muestra el primero.
-    private var nombreSeleccionado by mutableStateOf(coordinadores.first().nombre)
+            val lista = repositorio.obtener(token, sucursalId).distinctBy { it.id }
+            coordinadores = if (lista.isEmpty()) emptyList() else coroutineScope {
+                val horarios = async {
+                    cargarDatoComplementario { asistencia.obtenerHorarios(token).associate { it.id to it.nombre } }
+                }
+                val asistenciaPorSala = async {
+                    cargarDatoComplementario {
+                        asistencia.obtenerAsistencia(token, sucursalId, fecha)
+                            .filter { it.empleado.subsidiaryId == sucursalId }
+                            .groupBy { it.empleado.roomId }
+                    }
+                }
+                val nombresTurnos = horarios.await().orEmpty()
+                val filasPorSala = asistenciaPorSala.await()
+                val fechaTrabajo = fecha.toString()
 
-    val coordinadorSeleccionado: Coordinador
-        get() = coordinadores.firstOrNull { it.nombre == nombreSeleccionado } ?: coordinadores.first()
-
-    fun seleccionarCoordinador(nombre: String) {
-        nombreSeleccionado = nombre
+                lista.map { coordinador ->
+                    val filas = filasPorSala?.let { consultar ->
+                        coordinador.salaId?.let { consultar[it].orEmpty() }
+                    }
+                    val presentes = filas?.filter { fila ->
+                        fila.registros.any { registro ->
+                            registro.fecha == fechaTrabajo &&
+                                (registro.estado == EstadoAsistenciaPersonal.ON_TIME ||
+                                    registro.estado == EstadoAsistenciaPersonal.LATE)
+                        }
+                    }
+                    Coordinador(
+                        id = coordinador.id,
+                        nombre = coordinador.nombre,
+                        area = nombresTurnos[coordinador.turnoId] ?: "Turno sin información",
+                        empleadosACargo = filas?.distinctBy { it.empleado.id }?.size,
+                        presentesHoy = presentes?.distinctBy { it.empleado.id }?.size,
+                        totalIncidentes = coordinador.totalIncidentes,
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorCoordinadores = when ((e as? HttpException)?.code()) {
+                401 -> "La sesión expiró. Vuelve a iniciar sesión."
+                403 -> "Tu cuenta no tiene permiso para consultar coordinadores."
+                else -> "No se pudieron cargar los coordinadores. Toca para reintentar."
+            }
+        } finally {
+            cargandoCoordinadores = false
+        }
     }
 
-    fun permisosDe(nombre: String): Set<String> = permisos[nombre].orEmpty()
+    fun seleccionarCoordinador(id: Int) {
+        coordinadorSeleccionadoId = id
+    }
 
-    fun guardarPermisos(nombre: String, activos: Set<String>) {
-        permisos = permisos + (nombre to activos)
+    suspend fun cargarIncidentes(token: String?, coordinadorId: Int) {
+        val alcance = ambito ?: return
+        if (token.isNullOrBlank() || alcance.first != token ||
+            coordinadores.none { it.id == coordinadorId && it.totalIncidentes > 0 }
+        ) return
+
+        incidentes = incidentes - coordinadorId
+        val resultado = try {
+            Result.success(repositorio.obtenerIncidentes(token, coordinadorId).distinctBy { it.id })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        if (ambito == alcance) incidentes = incidentes + (coordinadorId to resultado)
+    }
+
+    private suspend fun <T> cargarDatoComplementario(cargar: suspend () -> T): T? = try {
+        cargar()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 }

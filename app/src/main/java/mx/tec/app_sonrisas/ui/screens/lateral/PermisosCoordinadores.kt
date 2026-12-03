@@ -28,20 +28,19 @@ import mx.tec.app_sonrisas.ui.components.TituloSeccion
 import mx.tec.app_sonrisas.ui.viewmodel.Coordinador
 
 // Permisos del coordinador seleccionado en la pantalla de Coordinadores.
-// Las casillas trabajan sobre una copia: los cambios solo se aplican al tocar
-// "Guardar Cambios"; "Cancelar" los descarta.
+// Las casillas son un borrador de demostración para este coordinador.
 @Composable
 fun PermisosCoordinadoresScreen(
     coordinador: Coordinador,
     gruposDePermisos: List<Pair<String, List<String>>>,
     permisosIniciales: Set<String>,
     onCancelar: () -> Unit = {},
-    onGuardar: (Set<String>) -> Unit = {},
+    onGuardar: () -> Unit = {},
 ) {
     val contexto = LocalContext.current
 
     // Copia de trabajo. Se reinicia si cambia el coordinador.
-    var activos by remember(coordinador.nombre) { mutableStateOf(permisosIniciales) }
+    var activos by remember(coordinador.id) { mutableStateOf(permisosIniciales) }
     val totalPermisos = gruposDePermisos.sumOf { (_, lista) -> lista.size }
 
     fun cambiarPermiso(permiso: String, activo: Boolean) {
@@ -64,10 +63,10 @@ fun PermisosCoordinadoresScreen(
                 onClick = {
                     Toast.makeText(
                         contexto,
-                        "Permisos de ${coordinador.nombre} guardados",
+                        "Permisos de demostración. Los cambios se descartan al salir.",
                         Toast.LENGTH_SHORT,
                     ).show()
-                    onGuardar(activos)
+                    onGuardar()
                 },
                 modifier = Modifier.weight(1f),
             ) {
@@ -125,7 +124,7 @@ fun PermisosCoordinadoresScreen(
             }
 
             Text(
-                text = "Los cambios de permisos quedan registrados en la bitácora con fecha, hora y usuario.",
+                text = "Estos permisos son de demostración. Los cambios se descartan al salir.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),

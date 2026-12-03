@@ -23,7 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -31,8 +33,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import mx.tec.app_sonrisas.data.model.IncidenciaApi
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
 import mx.tec.app_sonrisas.ui.viewmodel.Coordinador
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.util.Locale
+
+private val formatoIncidente = DateTimeFormatter.ofPattern("dd MMM", Locale.forLanguageTag("es-MX"))
 
 // Listado de coordinadores del responsable.
 // Cada renglón se abre o se cierra al tocarlo. El interruptor "Mostrar incidentes"
@@ -41,18 +51,20 @@ import mx.tec.app_sonrisas.ui.viewmodel.Coordinador
 @Composable
 fun CoordinadoresScreen(
     coordinadores: List<Coordinador>,
-    permisos: Map<String, Set<String>>,
+    permisosActivos: Int,
     totalPermisos: Int,
+    cargando: Boolean,
+    error: String?,
+    incidentes: Map<Int, Result<List<IncidenciaApi>>>,
+    zonaSucursal: ZoneId,
     nombreResponsable: String,
     plantel: String,
-    onVerPermisos: (String) -> Unit = {},
-    onAsignar: () -> Unit = {},
+    onVerPermisos: (Int) -> Unit,
+    onReintentar: () -> Unit,
+    onCargarIncidentes: suspend (Int) -> Unit,
 ) {
-    // Nombres de los coordinadores cuyo detalle está abierto.
-    // rememberSaveable: no se cierran al girar el teléfono.
-    var abiertos by rememberSaveable {
-        mutableStateOf(setOfNotNull(coordinadores.firstOrNull()?.nombre))
-    }
+    var seleccionAbierta by rememberSaveable { mutableStateOf<IntArray?>(null) }
+    val abiertos = seleccionAbierta ?: coordinadores.take(1).map { it.id }.toIntArray()
     var mostrarIncidentes by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -80,24 +92,46 @@ fun CoordinadoresScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            coordinadores.forEach { coordinador ->
-                val abierto = coordinador.nombre in abiertos
-                CoordinadorItem(
-                    coordinador = coordinador,
-                    permisosActivos = permisos[coordinador.nombre].orEmpty().size,
-                    totalPermisos = totalPermisos,
-                    abierto = abierto,
-                    mostrarIncidentes = mostrarIncidentes,
-                    onAlternar = {
-                        abiertos = if (abierto) {
-                            abiertos - coordinador.nombre
-                        } else {
-                            abiertos + coordinador.nombre
-                        }
-                    },
-                    onVerPermisos = { onVerPermisos(coordinador.nombre) },
+            val estado = when {
+                error != null -> error
+                coordinadores.isNotEmpty() -> null
+                cargando -> "Cargando coordinadores…"
+                else -> "No hay coordinadores en esta sucursal."
+            }
+            estado?.let { mensaje ->
+                Text(
+                    text = mensaje,
+                    modifier = Modifier
+                        .then(if (error == null) Modifier else Modifier.clickable(onClick = onReintentar))
+                        .padding(vertical = 14.dp),
+                    style = MaterialTheme.typography.bodyMedium,
                 )
-                HorizontalDivider()
+            }
+            coordinadores.forEach { coordinador ->
+                key(coordinador.id) {
+                    val abierto = coordinador.id in abiertos
+                    if (abierto && mostrarIncidentes && coordinador.totalIncidentes > 0) {
+                        LaunchedEffect(coordinador.id) { onCargarIncidentes(coordinador.id) }
+                    }
+                    CoordinadorItem(
+                        coordinador = coordinador,
+                        permisosActivos = permisosActivos,
+                        totalPermisos = totalPermisos,
+                        abierto = abierto,
+                        mostrarIncidentes = mostrarIncidentes,
+                        incidentes = incidentes[coordinador.id],
+                        zonaSucursal = zonaSucursal,
+                        onAlternar = {
+                            seleccionAbierta = if (abierto) {
+                                abiertos.filterNot { it == coordinador.id }.toIntArray()
+                            } else {
+                                abiertos + coordinador.id
+                            }
+                        },
+                        onVerPermisos = { onVerPermisos(coordinador.id) },
+                    )
+                    HorizontalDivider()
+                }
             }
         }
     }
@@ -110,6 +144,8 @@ private fun CoordinadorItem(
     totalPermisos: Int,
     abierto: Boolean,
     mostrarIncidentes: Boolean,
+    incidentes: Result<List<IncidenciaApi>>?,
+    zonaSucursal: ZoneId,
     onAlternar: () -> Unit,
     onVerPermisos: () -> Unit,
 ) {
@@ -141,7 +177,7 @@ private fun CoordinadorItem(
         if (abierto) {
             Column(modifier = Modifier.padding(start = 28.dp, bottom = 14.dp)) {
                 Text(
-                    text = "Empleados a cargo: ${coordinador.empleadosACargo}",
+                    text = "Empleados a cargo: ${coordinador.empleadosACargo ?: "—"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorTexto,
                 )
@@ -153,7 +189,7 @@ private fun CoordinadorItem(
                         color = colorTexto,
                     )
                     Text(
-                        text = "${coordinador.presentesHoy} / ${coordinador.empleadosACargo}",
+                        text = "${coordinador.presentesHoy ?: "—"} / ${coordinador.empleadosACargo ?: "—"}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary,
                     )
@@ -181,22 +217,30 @@ private fun CoordinadorItem(
                 if (mostrarIncidentes) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Incidentes registrados (${coordinador.incidentes.size})",
+                        text = "Incidentes registrados (${coordinador.totalIncidentes})",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = colorTexto,
                     )
                     Spacer(Modifier.height(6.dp))
-                    if (coordinador.incidentes.isEmpty()) {
+                    val detalles = incidentes?.getOrNull().orEmpty()
+                    val estadoIncidentes = when {
+                        coordinador.totalIncidentes == 0 -> "Sin incidentes registrados"
+                        incidentes == null -> "Cargando incidentes…"
+                        incidentes.isFailure -> "No se pudieron cargar los incidentes. Vuelve a abrir el detalle."
+                        detalles.isEmpty() -> "Sin incidentes registrados"
+                        else -> null
+                    }
+                    if (estadoIncidentes != null) {
                         Text(
-                            text = "Sin incidentes registrados",
+                            text = estadoIncidentes,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colorTexto,
                         )
                     } else {
-                        coordinador.incidentes.forEach { incidente ->
+                        detalles.forEach { incidente ->
                             Text(
-                                text = incidente,
+                                text = textoIncidente(incidente, zonaSucursal),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colorTexto,
                             )
@@ -206,4 +250,17 @@ private fun CoordinadorItem(
             }
         }
     }
+}
+
+private fun textoIncidente(incidente: IncidenciaApi, zonaSucursal: ZoneId): String {
+    val fecha = (incidente.fechaIncidente ?: incidente.fechaRegistro)?.let { valor ->
+        try {
+            OffsetDateTime.parse(valor).atZoneSameInstant(zonaSucursal).format(formatoIncidente)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+    val detalle = incidente.descripcion?.takeIf { it.isNotBlank() }
+        ?: incidente.tipo ?: "Incidente #${incidente.id}"
+    return listOfNotNull(fecha, detalle).joinToString(" · ")
 }

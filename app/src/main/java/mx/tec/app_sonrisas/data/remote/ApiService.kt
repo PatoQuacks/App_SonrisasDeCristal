@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
 import mx.tec.app_sonrisas.data.model.AsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
+import mx.tec.app_sonrisas.data.model.CoordinadoresResponse
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionResponse
 import mx.tec.app_sonrisas.data.model.CrearIncidenciaRequest
@@ -104,6 +105,20 @@ interface ApiService {
 
     @GET("room")
     suspend fun listarSalas(@Header("Authorization") auth: String): ApiResponse<SalasResponse>
+
+    @GET("coordinator")
+    suspend fun listarCoordinadores(
+        @Header("Authorization") auth: String,
+        @Query("subsidiary_id") sucursalId: Int,
+        @Query("offset") offset: Int,
+    ): ApiResponse<CoordinadoresResponse>
+
+    @GET("coordinator/{id}/incident")
+    suspend fun listarIncidentesCoordinador(
+        @Header("Authorization") auth: String,
+        @Path("id") coordinadorId: Int,
+        @Query("offset") offset: Int,
+    ): ApiResponse<IncidenciasResponse>
 
     @GET("incident")
     suspend fun listarIncidencias(
