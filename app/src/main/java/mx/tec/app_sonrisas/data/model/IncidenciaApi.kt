@@ -42,6 +42,7 @@ data class EmpleadoIncidencia(
 data class CrearIncidenciaRequest(
     @SerialName("incident_type_id") val tipoId: Int,
     @SerialName("employee_ids") val empleadosIds: List<Int>,
+    @SerialName("description") val descripcion: String,
 )
 
 @Serializable

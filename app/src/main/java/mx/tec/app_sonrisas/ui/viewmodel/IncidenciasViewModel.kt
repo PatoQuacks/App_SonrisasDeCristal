@@ -16,19 +16,17 @@ import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.IncidenciasResponse
 import mx.tec.app_sonrisas.data.model.TipoIncidencia
 import mx.tec.app_sonrisas.data.repository.AmbitoIncidenciasLocal
-import mx.tec.app_sonrisas.data.repository.DetalleIncidenciaLocal
 import mx.tec.app_sonrisas.data.repository.EmpleadoRepository
 import mx.tec.app_sonrisas.data.repository.IncidenciasLocalRepository
 import mx.tec.app_sonrisas.data.repository.IncidenciasRepository
 import retrofit2.HttpException
 import java.io.IOException
-import java.time.LocalDate
 
 sealed interface IncidenciasUiState {
     data object Cargando : IncidenciasUiState
     data class Disponible(
         val historial: IncidenciasResponse,
-        val detallesLocales: Map<Int, DetalleIncidenciaLocal>,
+        val descripcionesLocales: Map<Int, String>,
         val errorLecturaLocal: Boolean = false,
     ) : IncidenciasUiState
     data class Error(val mensaje: String) : IncidenciasUiState
@@ -59,16 +57,6 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
     var errorGuardar by mutableStateOf<String?>(null)
         private set
 
-    private data class GuardadoLocalPendiente(
-        val ambito: AmbitoIncidenciasLocal,
-        val id: Int,
-        val detalle: DetalleIncidenciaLocal,
-    )
-
-    private var pendiente by mutableStateOf<GuardadoLocalPendiente?>(null)
-    val guardadoLocalPendiente: Boolean
-        get() = pendiente != null
-
     private var consulta: Job? = null
     private var consultaFormulario: Job? = null
 
@@ -84,8 +72,11 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
             estado = try {
                 val historial = repositorio.obtener(token)
                 try {
-                    val detalles = repositorioLocal.obtener(ambito, historial.incidencias.map { it.id })
-                    IncidenciasUiState.Disponible(historial, detalles)
+                    val idsSinDescripcion = historial.incidencias
+                        .filter { it.descripcion.isNullOrBlank() }
+                        .map { it.id }
+                    val descripciones = repositorioLocal.obtenerDescripciones(ambito, idsSinDescripcion)
+                    IncidenciasUiState.Disponible(historial, descripciones)
                 } catch (_: IOException) {
                     IncidenciasUiState.Disponible(historial, emptyMap(), errorLecturaLocal = true)
                 }
@@ -103,7 +94,6 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun prepararFormulario() {
-        if (guardadoLocalPendiente) return
         consultaFormulario?.cancel()
         formulario = FormularioIncidenciaUiState.Cargando
         guardado = false
@@ -111,7 +101,6 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cargarFormulario(token: String?, sucursalId: Int?) {
-        if (guardadoLocalPendiente) return
         consultaFormulario?.cancel()
         if (token.isNullOrBlank()) {
             formulario = FormularioIncidenciaUiState.Error("Inicia sesión para registrar incidencias.")
@@ -145,9 +134,8 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
         tipoId: Int,
         empleadosIds: List<Int>,
         descripcion: String,
-        fecha: LocalDate,
     ) {
-        if (guardando || guardado || guardadoLocalPendiente) return
+        if (guardando || guardado) return
         if (token.isNullOrBlank()) {
             errorGuardar = "Inicia sesión para registrar incidencias."
             return
@@ -163,8 +151,8 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
             errorGuardar = "Selecciona al menos un empleado de la lista."
             return
         }
-        val detalle = DetalleIncidenciaLocal(descripcion.trim(), fecha)
-        if (detalle.descripcion.isBlank()) {
+        val descripcionLimpia = descripcion.trim()
+        if (descripcionLimpia.isBlank()) {
             errorGuardar = "Escribe la descripción del incidente."
             return
         }
@@ -173,14 +161,15 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
         guardando = true
         viewModelScope.launch {
             try {
-                val id = repositorio.crear(token, CrearIncidenciaRequest(tipoId, ids))
-                pendiente = GuardadoLocalPendiente(ambito, id, detalle)
-                finalizarGuardadoLocal(token)
+                repositorio.crear(token, CrearIncidenciaRequest(tipoId, ids, descripcionLimpia))
+                guardado = true
+                cargar(token, ambito)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 errorGuardar = when ((e as? HttpException)?.code()) {
-                    400, 404, 422 -> "Revisa el tipo de incidencia y los empleados seleccionados."
+                    400, 422 -> "Revisa el tipo, los empleados y la descripción de la incidencia."
+                    404 -> "Revisa el tipo de incidencia y los empleados seleccionados."
                     401 -> "Tu sesión venció. Vuelve a iniciar sesión."
                     403 -> "Tu cuenta no tiene permiso para registrar incidencias con esta selección."
                     else -> "No se pudo guardar la incidencia."
@@ -189,34 +178,5 @@ class IncidenciasViewModel(app: Application) : AndroidViewModel(app) {
                 guardando = false
             }
         }
-    }
-
-    fun reintentarGuardadoLocal(token: String?) {
-        if (guardando || !guardadoLocalPendiente) return
-        guardando = true
-        viewModelScope.launch {
-            try {
-                finalizarGuardadoLocal(token)
-            } finally {
-                guardando = false
-            }
-        }
-    }
-
-    private suspend fun finalizarGuardadoLocal(token: String?) {
-        val registro = pendiente ?: return
-        try {
-            repositorioLocal.guardar(registro.ambito, registro.id, registro.detalle)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            errorGuardar = "La incidencia ya quedó registrada. Reintenta guardar la descripción y la fecha."
-            cargar(token, registro.ambito)
-            return
-        }
-        pendiente = null
-        errorGuardar = null
-        guardado = true
-        cargar(token, registro.ambito)
     }
 }
