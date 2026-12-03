@@ -58,7 +58,7 @@ sealed class Pantalla(val route: String, val titulo: String, val icono: ImageVec
     data object PermisosCoordinadores : Pantalla("permisos_coordinadores", "Permisos del coordinador", Icons.Filled.Face)
     data object AgregarSala : Pantalla("agregar_sala", "Agregar sala", Icons.Filled.LocationOn)
     data object Perfil : Pantalla("perfil", "Perfil", Icons.Filled.Person)
-    data object AcercaDe : Pantalla("acerca_de", "Acerca de", Icons.Filled.Info)
+    data object AcercaDe : Pantalla("acerca_de", "Aviso de Privacidad", Icons.Filled.Info)
 
     // Director
     data object ReporteDirector : Pantalla("reporte_director", "Reportes", Icons.AutoMirrored.Filled.List)
