@@ -422,6 +422,11 @@ fun PrincipalNavHost(
         // --Vistas de director--
         composable(Pantalla.ReporteDirector.route) {
             val viewModel: DirectorViewModel = viewModel()
+            LaunchedEffect(token) {
+                if (!token.isNullOrBlank()) {
+                    viewModel.cargarDatos(token)
+                }
+            }
             ReporteAsistenciaScreen(
                 viewModel = viewModel,
                 onNavigateToSucursales = {
@@ -434,6 +439,11 @@ fun PrincipalNavHost(
 
         composable(Pantalla.CoberturaDirector.route) {
             val viewModel: DirectorViewModel = viewModel()
+            LaunchedEffect(token) {
+                if (!token.isNullOrBlank()) {
+                    viewModel.cargarDatos(token)
+                }
+            }
             SucursalesScreen(
                 viewModel = viewModel,
                 onNavigateToReportes = {

@@ -164,4 +164,31 @@ interface ApiService {
         @Query("role_id") roleId: Int = 1,
         @Query("subsidiary_id") sucursalId: Int? = null,
     ): ApiResponse<EmployeesDataResponse>
+
+    // Reportes del Director
+    @GET("subsidiary")
+    suspend fun obtenerSucursales(
+        @Header("Authorization") auth: String
+    ): ApiResponse<mx.tec.app_sonrisas.data.model.SubsidiaryDataResponse>
+
+    @GET("coverage")
+    suspend fun obtenerCobertura(
+        @Header("Authorization") auth: String
+    ): ApiResponse<mx.tec.app_sonrisas.data.model.CoberturaDataResponse>
+
+    @GET("report/turnover")
+    suspend fun obtenerReporteRotacion(
+        @Header("Authorization") auth: String,
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Query("format") format: String = "json"
+    ): ApiResponse<mx.tec.app_sonrisas.data.model.RotacionDataResponse>
+
+    @GET("report/attendance")
+    suspend fun obtenerReporteAsistencia(
+        @Header("Authorization") auth: String,
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Query("format") format: String = "json"
+    ): ApiResponse<mx.tec.app_sonrisas.data.model.AsistenciaDataResponse>
 }
