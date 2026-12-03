@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import kotlinx.coroutines.delay
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.Usuario
 import mx.tec.app_sonrisas.data.repository.AmbitoIncidenciasLocal
@@ -47,6 +50,8 @@ import mx.tec.app_sonrisas.ui.viewmodel.IncidenciasViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.PersonalViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.ResponsableViewModel
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 
 // Navegación de NIVEL 2: las pantallas que viven dentro de la parte principal.
@@ -64,6 +69,7 @@ fun PrincipalNavHost(
     val empleado = usuario?.takeIf { it.roleId == NivelUsuario.EMPLEADO }
     val esResponsable = usuario?.roleId == NivelUsuario.RESPONSABLE
     val sucursalId = usuario?.sucursal?.id
+    val zonaSucursal = usuario?.sucursal?.zonaId ?: ZoneId.systemDefault()
     val puedeCrearCapacitacion = esResponsable && sucursalId != null && !token.isNullOrBlank()
     val capacitaciones: CapacitacionesViewModel =
         viewModel(key = "capacitaciones-${usuario?.id}-$sucursalId")
@@ -131,35 +137,77 @@ fun PrincipalNavHost(
             InicioScreen(
                 nombreResponsable = responsable.nombreResponsable,
                 plantel = responsable.plantel,
-                resumen = personal.resumenDelDia(LocalDate.now(), capacitaciones.capacitaciones),
+                resumen = personal.resumenDelDia(LocalDate.now(zonaSucursal), capacitaciones.capacitaciones),
                 onVerAusencias = { navController.navegarAPantalla(Pantalla.Asistencia) },
                 onVerCapacitaciones = { navController.navegarAPantalla(Pantalla.Capacitaciones) },
             )
         }
-        composable(Pantalla.Asistencia.route) {
-            val fecha = LocalDate.now()
-            AsistenciaScreen(
-                empleados = personal.empleados,
-                nombresRoles = personal.nombresRoles,
-                asistenciaGuardada = personal.asistenciaDelDia(fecha),
-                onCancelar = { navController.popBackStack() },
-                onGuardar = { registros ->
-                    personal.guardarAsistencia(registros, fecha)
-                },
-                onAbrirSalidas = { cambios ->
-                    if (cambios != null) personal.guardarAsistencia(cambios, fecha)
+        composable(Pantalla.Asistencia.route) { entrada ->
+            val ahora by produceState(LocalDateTime.now(zonaSucursal), zonaSucursal) {
+                while (true) {
+                    value = LocalDateTime.now(zonaSucursal).withNano(0)
+                    delay(1_000L)
+                }
+            }
+            val fecha = ahora.toLocalDate()
+            val contexto = LocalContext.current
+            LaunchedEffect(token, sucursalId, fecha) {
+                if (!personal.cargarAsistenciaSucursal(token, sucursalId, fecha)) {
+                    Toast.makeText(contexto, "No se pudo actualizar la asistencia desde la API.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            LaunchedEffect(token) { personal.cargarHorariosAsistencia(token) }
+            val abrirSalidas = {
+                if (navController.currentBackStackEntry == entrada) {
                     navController.navigate(Pantalla.Salidas.route) { launchSingleTop = true }
+                }
+            }
+            AsistenciaScreen(
+                empleados = personal.empleadosParaAsistencia(fecha),
+                horarios = personal.horariosAsistencia,
+                ahora = ahora,
+                nombresRoles = personal.nombresRoles,
+                asistenciaGuardada = personal.asistenciaSucursalDelDia(fecha),
+                guardando = personal.guardandoAsistenciaSucursal,
+                onCancelar = { navController.popBackStack() },
+                onGuardar = { registros, continuar, confirmar ->
+                    personal.guardarAsistenciaSucursal(token, sucursalId, fecha, zonaSucursal, registros) { total, aviso ->
+                        Toast.makeText(contexto, aviso ?: "Asistencia guardada", Toast.LENGTH_SHORT).show()
+                        if (total > 0) {
+                            confirmar()
+                            if (continuar) abrirSalidas()
+                        }
+                    }
                 },
+                onAbrirSalidas = abrirSalidas,
             )
         }
         composable(Pantalla.Salidas.route) {
-            val fecha = LocalDate.now()
+            val contexto = LocalContext.current
+            val fecha by produceState(LocalDate.now(zonaSucursal), zonaSucursal) {
+                while (true) {
+                    value = LocalDate.now(zonaSucursal)
+                    delay(1_000L)
+                }
+            }
+            LaunchedEffect(token, sucursalId, fecha) {
+                if (!personal.cargarAsistenciaSucursal(token, sucursalId, fecha)) {
+                    Toast.makeText(contexto, "No se pudo actualizar la lista de salidas.", Toast.LENGTH_SHORT).show()
+                }
+            }
             SalidasScreen(
                 fecha = fecha,
                 empleados = personal.empleadosConSalidaPendiente(fecha),
                 nombresRoles = personal.nombresRoles,
+                guardando = personal.guardandoAsistenciaSucursal,
                 onCancelar = { navController.popBackStack() },
-                onGuardar = { marcados -> personal.guardarSalidas(fecha, marcados) },
+                onGuardar = { marcados, confirmar ->
+                    personal.guardarSalidasSucursal(token, sucursalId, fecha, zonaSucursal, marcados) { total, aviso ->
+                        val mensaje = aviso ?: if (total == 1) "Salida registrada" else "$total salidas registradas"
+                        Toast.makeText(contexto, mensaje, Toast.LENGTH_SHORT).show()
+                        if (total > 0) confirmar()
+                    }
+                },
             )
         }
         if (puedeCrearCapacitacion) {
@@ -260,7 +308,7 @@ fun PrincipalNavHost(
                 EmpleadosScreen(
                     empleados = personal.empleados,
                     nombresRoles = personal.nombresRoles,
-                    asistencia = personal.asistencia,
+                    asistencia = personal.asistenciaSucursalDelDia(LocalDate.now(zonaSucursal)),
                     horarios = personal.horarios,
                     onEliminar = { empleado -> personal.eliminarEmpleado(empleado.id) },
                 )
