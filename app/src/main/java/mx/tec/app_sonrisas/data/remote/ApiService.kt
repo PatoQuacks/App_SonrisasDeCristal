@@ -1,6 +1,7 @@
 package mx.tec.app_sonrisas.data.remote
 
 import kotlinx.serialization.json.JsonObject
+import mx.tec.app_sonrisas.data.model.ActualizarPermisosCoordinadorRequest
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
 import mx.tec.app_sonrisas.data.model.AsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
@@ -17,6 +18,7 @@ import mx.tec.app_sonrisas.data.model.IncidenciasResponse
 import mx.tec.app_sonrisas.data.model.LoginDataResponse
 import mx.tec.app_sonrisas.data.model.LoginRequest
 import mx.tec.app_sonrisas.data.model.PerfilData
+import mx.tec.app_sonrisas.data.model.PermisosCoordinadorResponse
 import mx.tec.app_sonrisas.data.model.RegistrarAsistenciaSucursalRequest
 import mx.tec.app_sonrisas.data.model.RegistrarSalidasSucursalRequest
 import mx.tec.app_sonrisas.data.model.RegistroAsistenciaSucursalResponse
@@ -31,6 +33,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -163,7 +166,16 @@ interface ApiService {
         @Header("Authorization") auth: String,
         @Query("role_id") roleId: Int = 1,
         @Query("subsidiary_id") sucursalId: Int? = null,
+        @Query("withPermissions") conPermisos: Boolean? = null,
+        @Query("offset") offset: Int? = null,
     ): ApiResponse<EmployeesDataResponse>
+
+    @PUT("employee/{id}/permissions")
+    suspend fun actualizarPermisosCoordinador(
+        @Header("Authorization") auth: String,
+        @Path("id") coordinadorId: Int,
+        @Body datos: ActualizarPermisosCoordinadorRequest,
+    ): ApiResponse<PermisosCoordinadorResponse>
 
     // Reportes del Director
     @GET("subsidiary")

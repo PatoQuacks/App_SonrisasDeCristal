@@ -1,6 +1,6 @@
 package mx.tec.app_sonrisas.ui.screens.lateral
 
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,29 +21,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
 import mx.tec.app_sonrisas.ui.components.TituloSeccion
 import mx.tec.app_sonrisas.ui.viewmodel.Coordinador
+import mx.tec.app_sonrisas.ui.viewmodel.PermisoCoordinador
 
-// Permisos del coordinador seleccionado en la pantalla de Coordinadores.
-// Las casillas son un borrador de demostración para este coordinador.
 @Composable
 fun PermisosCoordinadoresScreen(
     coordinador: Coordinador,
-    gruposDePermisos: List<Pair<String, List<String>>>,
-    permisosIniciales: Set<String>,
-    onCancelar: () -> Unit = {},
-    onGuardar: () -> Unit = {},
+    guardando: Boolean,
+    error: String?,
+    onCancelar: () -> Unit,
+    onGuardar: (Set<PermisoCoordinador>) -> Unit,
 ) {
-    val contexto = LocalContext.current
+    val permisosConfirmados = coordinador.permisosActivos
+    var activos by remember(coordinador.id, permisosConfirmados) {
+        mutableStateOf(permisosConfirmados.orEmpty())
+    }
+    val puedeEditar = permisosConfirmados != null && !guardando
+    val totalPermisos = PermisoCoordinador.entries.size
 
-    // Copia de trabajo. Se reinicia si cambia el coordinador.
-    var activos by remember(coordinador.id) { mutableStateOf(permisosIniciales) }
-    val totalPermisos = gruposDePermisos.sumOf { (_, lista) -> lista.size }
+    BackHandler(enabled = guardando) {}
 
-    fun cambiarPermiso(permiso: String, activo: Boolean) {
+    fun cambiarPermiso(permiso: PermisoCoordinador, activo: Boolean) {
         activos = if (activo) activos + permiso else activos - permiso
     }
 
@@ -51,6 +52,7 @@ fun PermisosCoordinadoresScreen(
         EncabezadoPantalla {
             Button(
                 onClick = onCancelar,
+                enabled = !guardando,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.tertiary,
                     contentColor = MaterialTheme.colorScheme.onTertiary,
@@ -60,17 +62,11 @@ fun PermisosCoordinadoresScreen(
                 Text("Cancelar")
             }
             Button(
-                onClick = {
-                    Toast.makeText(
-                        contexto,
-                        "Permisos de demostración. Los cambios se descartan al salir.",
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    onGuardar()
-                },
+                onClick = { onGuardar(activos) },
+                enabled = puedeEditar && activos != permisosConfirmados,
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Guardar Cambios")
+                Text(if (guardando) "Guardando…" else "Guardar Cambios")
             }
         }
 
@@ -92,43 +88,47 @@ fun PermisosCoordinadoresScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${activos.size} de $totalPermisos activos",
+                    text = "${if (permisosConfirmados != null) activos.size else "—"} de $totalPermisos activos",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
 
-            gruposDePermisos.forEach { (grupo, lista) ->
-                TituloSeccion(grupo)
-                lista.forEach { permiso ->
-                    val activo = permiso in activos
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { cambiarPermiso(permiso, !activo) }
-                            .padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = permiso,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Checkbox(
-                            checked = activo,
-                            onCheckedChange = { marcado -> cambiarPermiso(permiso, marcado) },
-                        )
-                    }
+            TituloSeccion("Personal")
+            PermisoCoordinador.entries.forEach { permiso ->
+                val activo = permiso in activos
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = puedeEditar) { cambiarPermiso(permiso, !activo) }
+                        .padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = permiso.etiqueta,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Checkbox(
+                        checked = activo,
+                        enabled = puedeEditar,
+                        onCheckedChange = { marcado -> cambiarPermiso(permiso, marcado) },
+                    )
                 }
             }
 
-            Text(
-                text = "Estos permisos son de demostración. Los cambios se descartan al salir.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
+            val aviso = error ?: if (permisosConfirmados == null) {
+                "No se pudieron consultar los permisos. Regresa a Coordinadores para reintentar."
+            } else null
+            if (aviso != null) {
+                Text(
+                    text = aviso,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
         }
     }
 }
