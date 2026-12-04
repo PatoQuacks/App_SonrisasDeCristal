@@ -151,8 +151,8 @@ fun PrincipalNavHost(
                 personal.actualizarInicio(token, sucursalId, fecha)
             }
             
-            LaunchedEffect(token, sucursalId) {
-                offline.sincronizarTodo(token.orEmpty(), sucursalId)
+            LaunchedEffect(token, sucursalId, fecha, usuario?.id) {
+                offline.sincronizarTodo(token.orEmpty(), sucursalId, fecha, usuario?.id)
             }
 
             ConBannerSync(offline = offline, token = token.orEmpty()) {
@@ -183,9 +183,9 @@ fun PrincipalNavHost(
                 )
             ) return@composable
             
-            LaunchedEffect(token, sucursalId, fecha) {
+            LaunchedEffect(token, sucursalId, fecha, usuario?.id) {
                 offline.seleccionarContexto(sucursalId, fecha)
-                offline.sincronizarTodo(token.orEmpty(), sucursalId)
+                offline.sincronizarTodo(token.orEmpty(), sucursalId, fecha, usuario?.id)
             }
             LaunchedEffect(token) { personal.cargarHorariosAsistencia(token) }
             LaunchedEffect(personal.horariosAsistencia) {

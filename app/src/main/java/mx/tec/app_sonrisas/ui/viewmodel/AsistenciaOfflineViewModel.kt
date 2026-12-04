@@ -105,7 +105,9 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
             val resultado = try {
                 val res = repo.enviarPendientesDetallado(token, usuarioId)
                 if (res.conflictos > 0) {
-                    repo.descargarAsistenciasDeHoy(token, sucursalActual.value)
+                    val fecha = runCatching { LocalDate.parse(fechaActual.value) }
+                        .getOrElse { LocalDate.now() }
+                    repo.descargarAsistenciasDeHoy(token, sucursalActual.value, fecha)
                 }
                 res
             } finally {
@@ -124,14 +126,19 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun sincronizarTodo(token: String, sucursalId: Int? = null) {
-        if (token.isBlank() || _sincronizando.value) return
+    fun sincronizarTodo(
+        token: String,
+        sucursalId: Int? = null,
+        fecha: LocalDate = LocalDate.now(),
+        usuarioId: Int? = usuarioActual.value,
+    ) {
+        if (token.isBlank() || !_sincronizando.compareAndSet(false, true)) return
         viewModelScope.launch {
-            _sincronizando.value = true
             try {
-                repo.enviarPendientes(token)
+                repo.enviarPendientesDetallado(token, usuarioId)
                 repo.sincronizarEmpleados(token, sucursalId)
-                repo.descargarAsistenciasDeHoy(token, sucursalId)
+                repo.descargarAsistenciasDeHoy(token, sucursalId, fecha)
+                repo.limpiarHistorialAnterior(fecha.toString())
             } finally { _sincronizando.value = false }
         }
     }
@@ -143,11 +150,13 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
         fecha: LocalDate,
         zona: ZoneId,
         esperarSync: Boolean,
+        onError: (Throwable) -> Unit = {},
         onListo: (Int) -> Unit,
     ) {
-        if (_guardando.value || registros.isEmpty()) return
+        if (registros.isEmpty() || !_guardando.compareAndSet(false, true)) return
         viewModelScope.launch {
-            _guardando.value = true
+            var guardados = 0
+            var error: Throwable? = null
             try {
                 registros.forEach { (id, r) ->
                     repo.tomarAsistencia(
@@ -158,15 +167,36 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
                         reason = r.motivo.trim().ifBlank { null },
                         zona = zona,
                     )
+                    guardados++
                 }
                 if (esperarSync && token.isNotBlank()) {
-                    withTimeoutOrNull(8_000) { repo.enviarPendientes(token) }
+                    val res = withTimeoutOrNull(8_000L) {
+                        repo.enviarPendientesDetallado(token, registeredBy)
+                    }
+                    if (res != null && res.conflictos > 0) {
+                        repo.descargarAsistenciasDeHoy(token, sucursalActual.value, fecha)
+                    }
                 }
+            } catch (e: Exception) {
+                android.util.Log.e("SYNC_ROOM", "Error guardando lote offline", e)
+                error = e
             } finally {
                 _guardando.value = false
             }
-            onListo(registros.size)
-            if (!esperarSync && token.isNotBlank()) repo.enviarPendientes(token)
+
+            if (error != null) {
+                onError(error)
+                return@launch
+            }
+
+            onListo(guardados)
+
+            if (!esperarSync && token.isNotBlank()) {
+                val res = repo.enviarPendientesDetallado(token, registeredBy)
+                if (res.conflictos > 0) {
+                    repo.descargarAsistenciasDeHoy(token, sucursalActual.value, fecha)
+                }
+            }
         }
     }
 }
