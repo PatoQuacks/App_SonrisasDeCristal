@@ -290,6 +290,8 @@ fun PrincipalNavHost(
                 if (token != null) {
                     personal.cargarEmpleados(token)
                 }
+                // Asistencia de hoy y quién la registró (GET /attendance, registered_by).
+                personal.cargarAsistenciaEmpleados(token, sucursalId, LocalDate.now(zonaSucursal))
             }
 
             // Mostrar indicador de carga mientras se obtienen los empleados de la API
@@ -315,7 +317,9 @@ fun PrincipalNavHost(
                 EmpleadosScreen(
                     empleados = personal.empleados,
                     nombresRoles = personal.nombresRoles,
-                    asistencia = personal.asistenciaSucursalDelDia(LocalDate.now(zonaSucursal)),
+                    asistencia = personal.asistenciaEmpleados,
+                    cargandoAsistencia = personal.cargandoAsistenciaEmpleados,
+                    errorAsistencia = personal.errorAsistenciaEmpleados,
                     horarios = personal.horarios,
                     onEliminar = { empleado -> personal.eliminarEmpleado(empleado.id) },
                 )

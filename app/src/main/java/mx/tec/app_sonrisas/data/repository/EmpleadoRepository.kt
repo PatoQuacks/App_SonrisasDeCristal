@@ -15,6 +15,10 @@ class EmpleadoRepository(
         return api.enlistarEmpleados("Bearer $token", sucursalId = sucursalId).data.employees
     }
 
+    // Nombre de un empleado por su id (GET /employee/{id}).
+    suspend fun getNombreEmpleado(token: String, empleadoId: Int): String =
+        api.obtenerEmpleado("Bearer $token", empleadoId).data.empleado.name
+
     // Catálogos provisionales (id -> nombre). Sus IDs deben coincidir con los de la base de datos.
 
     // role_id: los 4 roles principales. Son los mismos números de NivelUsuario

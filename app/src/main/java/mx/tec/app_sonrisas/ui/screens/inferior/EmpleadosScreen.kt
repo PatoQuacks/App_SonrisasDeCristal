@@ -55,6 +55,9 @@ fun EmpleadosScreen(
     empleados: List<Employee>,
     nombresRoles: Map<Int, String>,
     asistencia: Map<Int, RegistroAsistencia>,
+    // Mientras se consulta la asistencia, o si falló, se avisa en el desplegable.
+    cargandoAsistencia: Boolean = false,
+    errorAsistencia: String? = null,
     horarios: Map<Int, String> = emptyMap(),
     // Se llama después de que el usuario confirma la advertencia.
     onEliminar: (Employee) -> Unit = {},
@@ -82,6 +85,8 @@ fun EmpleadosScreen(
                     puesto = empleado.puesto(nombresRoles),
                     turno = horarios[empleado.scheduleId] ?: "Sin turno asignado",
                     registro = asistencia[empleadoId],
+                    cargandoAsistencia = cargandoAsistencia,
+                    errorAsistencia = errorAsistencia,
                     expandido = expandido,
                     onAlternar = {
                         empleadoExpandido = if (expandido) null else empleadoId
@@ -149,6 +154,8 @@ private fun FilaEmpleado(
     puesto: String,
     turno: String,
     registro: RegistroAsistencia?,
+    cargandoAsistencia: Boolean,
+    errorAsistencia: String?,
     expandido: Boolean,
     onAlternar: () -> Unit,
     onPedirEliminar: () -> Unit,
@@ -193,18 +200,27 @@ private fun FilaEmpleado(
             text = buildAnnotatedString {
                 append("Turno:  $turno\n")
                 append("Asistencia:  ")
-                val estado = registro?.estado
-                if (estado == EstadoAsistencia.Presente) {
-                    withStyle(SpanStyle(color = verde)) { append(estado.etiqueta) }
-                } else {
-                    append(estado?.etiqueta ?: "Sin registrar")
+                // Aquí solo importa si vino o no: una tardanza cuenta como presente.
+                when (registro?.estado) {
+                    EstadoAsistencia.Presente, EstadoAsistencia.Tardanza ->
+                        withStyle(SpanStyle(color = verde)) { append("Presente") }
+                    EstadoAsistencia.Ausente -> append("Ausente")
+                    null -> append(
+                        when {
+                            cargandoAsistencia -> "Consultando…"
+                            errorAsistencia != null -> errorAsistencia
+                            else -> "Sin registrar"
+                        },
+                    )
                 }
                 if (registro != null) {
+                    // Quien guardó la asistencia (registered_by), tal como está en la base.
                     append("\nAnotado por: ")
-                    withStyle(SpanStyle(color = verde)) { append("Coordinadora A") }
-                    if (registro.motivo.isNotBlank()) {
-                        append("\nMotivo: ")
-                        append(registro.motivo)
+                    val anotadoPor = registro.anotadoPor
+                    if (anotadoPor != null) {
+                        withStyle(SpanStyle(color = verde)) { append(anotadoPor) }
+                    } else {
+                        append("Sin dato")
                     }
                 }
             },

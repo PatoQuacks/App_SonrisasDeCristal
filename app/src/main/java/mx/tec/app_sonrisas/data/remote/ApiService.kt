@@ -12,6 +12,7 @@ import mx.tec.app_sonrisas.data.model.CrearIncidenciaRequest
 import mx.tec.app_sonrisas.data.model.CrearIncidenciaResponse
 import mx.tec.app_sonrisas.data.model.CrearSalaRequest
 import mx.tec.app_sonrisas.data.model.CrearSalaResponse
+import mx.tec.app_sonrisas.data.model.EmpleadoDetalleResponse
 import mx.tec.app_sonrisas.data.model.EmployeesDataResponse
 import mx.tec.app_sonrisas.data.model.HorariosSucursalResponse
 import mx.tec.app_sonrisas.data.model.IncidenciasResponse
@@ -176,6 +177,14 @@ interface ApiService {
         @Path("id") coordinadorId: Int,
         @Body datos: ActualizarPermisosCoordinadorRequest,
     ): ApiResponse<PermisosCoordinadorResponse>
+
+    // Un empleado por id (cualquier rol de la sucursal). Sirve para saber el nombre de
+    // quien registró una asistencia cuando no viene en la lista.
+    @GET("employee/{id}")
+    suspend fun obtenerEmpleado(
+        @Header("Authorization") auth: String,
+        @Path("id") empleadoId: Int,
+    ): ApiResponse<EmpleadoDetalleResponse>
 
     // Reportes del Director
     @GET("subsidiary")

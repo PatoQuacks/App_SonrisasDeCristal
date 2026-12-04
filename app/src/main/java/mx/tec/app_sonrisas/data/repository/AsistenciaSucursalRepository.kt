@@ -16,12 +16,21 @@ class AsistenciaSucursalRepository(
         token: String,
         sucursalId: Int?,
         fecha: LocalDate,
+    ): List<AsistenciaPorEmpleado> =
+        obtenerAsistenciaTodosLosRoles(token, sucursalId, fecha)
+            .filter { it.empleado.roleId == NivelUsuario.EMPLEADO }
+
+    // Igual que obtenerAsistencia, pero sin quitar a coordinadores ni responsables: con ellos
+    // se sabe el nombre de quien registró cada asistencia (registered_by).
+    suspend fun obtenerAsistenciaTodosLosRoles(
+        token: String,
+        sucursalId: Int?,
+        fecha: LocalDate,
     ): List<AsistenciaPorEmpleado> {
         val respuesta = api.asistenciaSucursal("Bearer $token", fecha.toString(), sucursalId)
         check(respuesta.success)
         val datos = respuesta.data
-        val empleados = datos.empleados ?: checkNotNull(datos.salas).flatMap { it.empleados }
-        return empleados.filter { it.empleado.roleId == NivelUsuario.EMPLEADO }
+        return datos.empleados ?: checkNotNull(datos.salas).flatMap { it.empleados }
     }
 
     suspend fun obtenerHorarios(token: String): List<HorarioSucursal> {

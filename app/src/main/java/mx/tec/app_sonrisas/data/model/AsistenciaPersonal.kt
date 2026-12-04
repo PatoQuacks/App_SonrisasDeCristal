@@ -46,6 +46,15 @@ data class RegistroAsistenciaPersonal(
     @SerialName("work_date") val fecha: String,
     @SerialName("reason") val motivo: String? = null,
     @SerialName("employee_id") val empleadoId: Int? = null,
+    // Id del empleado que guardó este registro (un coordinador, el responsable o el mismo
+    // empleado). Lo pone el servidor con la cuenta que hizo el POST.
+    @SerialName("registered_by") val registradoPorId: Int? = null,
+)
+
+// Respuesta de GET /employee/{id}.
+@Serializable
+data class EmpleadoDetalleResponse(
+    @SerialName("employee") val empleado: Employee,
 )
 
 @Serializable

@@ -43,6 +43,8 @@ enum class EstadoAsistencia(val letra: String, val etiqueta: String) {
 data class RegistroAsistencia(
     val estado: EstadoAsistencia,
     val motivo: String = "",
+    // Nombre de quien registró la asistencia (registered_by). Solo lo usa Empleados.
+    val anotadoPor: String? = null,
 )
 
 internal data class AsistenciaSucursalDia(
@@ -266,6 +268,84 @@ class PersonalViewModel(
                 registros = it.registros - id,
                 salidas = it.salidas - id,
             )
+        }
+    }
+
+    // Asistencia de hoy para el desplegable de Empleados, con quién la registró.
+    var asistenciaEmpleados by mutableStateOf<Map<Int, RegistroAsistencia>>(emptyMap())
+        private set
+    var cargandoAsistenciaEmpleados by mutableStateOf(false)
+        private set
+    var errorAsistenciaEmpleados by mutableStateOf<String?>(null)
+        private set
+    private var consultaAsistenciaEmpleados: Job? = null
+
+    // id -> nombre de quienes ya se buscaron, para no repetir GET /employee/{id}.
+    private val nombresRegistradores = mutableMapOf<Int, String>()
+
+    // GET /attendance del día; de cada empleado se toma su llegada con work_date de hoy
+    // (las salidas no cuentan) y se traduce registered_by a un nombre.
+    fun cargarAsistenciaEmpleados(token: String?, sucursalId: Int?, fecha: LocalDate) {
+        consultaAsistenciaEmpleados?.cancel()
+        if (token.isNullOrBlank()) {
+            asistenciaEmpleados = emptyMap()
+            cargandoAsistenciaEmpleados = false
+            errorAsistenciaEmpleados = "Vuelve a iniciar sesión"
+            return
+        }
+        cargandoAsistenciaEmpleados = true
+        errorAsistenciaEmpleados = null
+        consultaAsistenciaEmpleados = viewModelScope.launch {
+            try {
+                val filas = asistenciaRepository.obtenerAsistenciaTodosLosRoles(token, sucursalId, fecha)
+                // La respuesta trae a todos los de las salas (también coordinadores y
+                // responsables), así que casi siempre el nombre ya viene aquí.
+                filas.forEach { nombresRegistradores[it.empleado.id] = it.empleado.name }
+                empleados.forEach { nombresRegistradores[it.id] = it.name }
+
+                val dia = fecha.toString()
+                val llegadas = filas.mapNotNull { fila ->
+                    fila.registros
+                        .filter { it.fecha == dia && it.estado != EstadoAsistenciaPersonal.EXITED }
+                        .maxByOrNull { it.id }
+                        ?.let { fila.empleado.id to it }
+                }
+
+                // Quien registró y no venía en la lista: se pide su nombre a la API.
+                llegadas.mapNotNull { (_, llegada) -> llegada.registradoPorId }
+                    .distinct()
+                    .filterNot { it in nombresRegistradores }
+                    .forEach { id ->
+                        try {
+                            nombresRegistradores[id] = repository.getNombreEmpleado(token, id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("PersonalViewModel", "Sin nombre para el empleado $id", e)
+                        }
+                    }
+
+                asistenciaEmpleados = llegadas.mapNotNull { (empleadoId, llegada) ->
+                    val registro = llegada.comoRegistroAsistencia() ?: return@mapNotNull null
+                    val anotadoPor = llegada.registradoPorId?.let { id ->
+                        val nombre = nombresRegistradores[id] ?: "Empleado #$id"
+                        if (id == empleadoId) "$nombre (registro propio)" else nombre
+                    }
+                    empleadoId to registro.copy(anotadoPor = anotadoPor)
+                }.toMap()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("PersonalViewModel", "Error al cargar la asistencia de Empleados", e)
+                asistenciaEmpleados = emptyMap()
+                // Se muestra después de "Asistencia:" en el desplegable.
+                errorAsistenciaEmpleados = when ((e as? HttpException)?.code()) {
+                    401 -> "Tu sesión expiró, vuelve a iniciar sesión"
+                    403 -> "Tu cuenta no tiene permiso para consultarla"
+                    else -> "No se pudo consultar"
+                }
+            }
+            cargandoAsistenciaEmpleados = false
         }
     }
 
