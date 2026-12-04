@@ -115,11 +115,9 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
             // Posiblemente revisar si el cerrar sesion falla en el servidor, negar el cerrar sesion en general
             if (!token.isNullOrBlank()) {
                 try {
-                    // Para pruebas de invalidacion de token
-                    // android.util.Log.d("Pruebas", "Token a invalidar: $token")
                     authRepo.cerrarSesion(token)
                 } catch (e: Exception) {
-                    android.util.Log.e("SesionViewModel", "Error al cerrar sesión en el servidor", e)
+                    // Ignorar error al cerrar sesión
                 }
             }
             // Si mientras tanto ya se inició otra sesión, esa no se toca.

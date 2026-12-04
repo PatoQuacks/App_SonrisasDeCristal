@@ -127,9 +127,9 @@ fun SucursalItem(
     var expandida by remember { mutableStateOf(false) }
 
     val nombre = cobertura.subsidiaryName ?: "Estancia #${cobertura.subsidiaryId}"
-    val coberturaCompleta = cobertura.required > 0 && cobertura.present >= cobertura.required
-    val colorEstado = if (coberturaCompleta) Color(0xFF1B8A3D) else Color(0xFFC62828)
-    val textoEstado = if (coberturaCompleta) "Cobertura completa" else "Personal insuficiente"
+    val personalSuficiente = cobertura.required > 0 && cobertura.present >= cobertura.required
+    val textoEstado = if (personalSuficiente) "Personal suficiente" else "Personal insuficiente"
+    val colorEstado = if (personalSuficiente) Color(0xFF1B8A3D) else Color(0xFFC62828)
 
     Column(
         modifier = Modifier
@@ -227,8 +227,8 @@ fun SucursalItem(
                     ) {
                         DatoNumerico("Presentes", cobertura.present, Color(0xFF1B8A3D))
                         DatoNumerico("Faltas", cobertura.absent, Color(0xFFC62828))
-                        DatoNumerico("Asignados", cobertura.assigned, Color(0xFF008989))
-                        DatoNumerico("Requeridos", cobertura.required, Color.Black)
+                        DatoNumerico("Mínimo\nrequerido", cobertura.required, Color(0xFF00838F))
+                        DatoNumerico("Personal\ncontratado", cobertura.assigned, Color(0xFF1A1A1A))
                     }
                 }
             }
