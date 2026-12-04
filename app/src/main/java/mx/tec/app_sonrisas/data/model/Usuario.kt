@@ -11,6 +11,9 @@ data class Usuario(
     val roleId: Int,
     val rol: String,
     val sucursal: SucursalPerfil? = null,
+    // Sala de quien inició sesión (room_id del perfil). Un coordinador solo puede ver y
+    // tomar la asistencia de su sala.
+    val salaId: Int? = null,
     //revisar más adelante implemenatcion de permisos
     //val permissions: List<String> = emptyList(),
 )

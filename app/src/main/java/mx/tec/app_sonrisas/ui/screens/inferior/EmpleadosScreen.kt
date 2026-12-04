@@ -1,6 +1,5 @@
 package mx.tec.app_sonrisas.ui.screens.inferior
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import mx.tec.app_sonrisas.data.model.BajaEmpleadoRequest
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.puesto
 import mx.tec.app_sonrisas.ui.viewmodel.EstadoAsistencia
@@ -59,13 +60,18 @@ fun EmpleadosScreen(
     cargandoAsistencia: Boolean = false,
     errorAsistencia: String? = null,
     horarios: Map<Int, String> = emptyMap(),
-    // Se llama después de que el usuario confirma la advertencia.
-    onEliminar: (Employee) -> Unit = {},
+    // Solo quien puede dar de baja (el Responsable) ve el bote de basura.
+    puedeEliminar: Boolean = false,
+    // Sala del coordinador: la API solo le da la asistencia de su sala, así que a los de
+    // otras salas se les marca así en vez de "Sin registrar". null para el Responsable.
+    salaPropia: Int? = null,
+    // Se llama después de que el usuario confirma la advertencia y escribe el motivo.
+    // El aviso de "dado de baja" lo da quien llama, cuando la API lo confirma.
+    onEliminar: (Employee, String) -> Unit = { _, _ -> },
 ) {
     var empleadoExpandido by rememberSaveable { mutableStateOf<Int?>(null) }
     // Empleado al que se le tocó el bote de basura; mientras no sea null se muestra la advertencia.
     var idPorEliminar by rememberSaveable { mutableStateOf<Int?>(null) }
-    val contexto = LocalContext.current
 
     Column(
         modifier = Modifier
@@ -87,6 +93,8 @@ fun EmpleadosScreen(
                     registro = asistencia[empleadoId],
                     cargandoAsistencia = cargandoAsistencia,
                     errorAsistencia = errorAsistencia,
+                    deOtraSala = salaPropia != null && empleado.roomId != salaPropia,
+                    puedeEliminar = puedeEliminar,
                     expandido = expandido,
                     onAlternar = {
                         empleadoExpandido = if (expandido) null else empleadoId
@@ -103,11 +111,10 @@ fun EmpleadosScreen(
         ConfirmarEliminarEmpleado(
             empleado = empleadoPorEliminar,
             puesto = empleadoPorEliminar.puesto(nombresRoles),
-            onConfirmar = {
+            onConfirmar = { motivo ->
                 if (empleadoExpandido == empleadoPorEliminar.id) empleadoExpandido = null
                 idPorEliminar = null
-                onEliminar(empleadoPorEliminar)
-                Toast.makeText(contexto, "Empleado ${empleadoPorEliminar.name} eliminado", Toast.LENGTH_SHORT).show()
+                onEliminar(empleadoPorEliminar, motivo)
             },
             onCancelar = { idPorEliminar = null },
         )
@@ -118,9 +125,11 @@ fun EmpleadosScreen(
 private fun ConfirmarEliminarEmpleado(
     empleado: Employee,
     puesto: String,
-    onConfirmar: () -> Unit,
+    onConfirmar: (motivo: String) -> Unit,
     onCancelar: () -> Unit,
 ) {
+    // La API pide el motivo de la baja (máximo 255 caracteres).
+    var motivo by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onCancelar,
         icon = {
@@ -128,15 +137,27 @@ private fun ConfirmarEliminarEmpleado(
         },
         title = { Text("¿Eliminar empleado?") },
         text = {
-            Text(
-                "Vas a eliminar a ${empleado.name} (#${empleado.id}, $puesto). " +
-                    "Saldrá de la lista de empleados y de su sala. Sus incidencias ya registradas " +
-                    "se conservan.\n\nEsta acción no se puede deshacer.",
-            )
+            Column {
+                Text(
+                    "Vas a dar de baja a ${empleado.name} (#${empleado.id}, $puesto). " +
+                        "Saldrá de la lista de empleados y de su sala, y ya no podrá iniciar sesión. " +
+                        "Su asistencia e incidencias ya registradas se conservan.\n\n" +
+                        "No se puede deshacer desde la app.",
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = motivo,
+                    onValueChange = { if (it.length <= BajaEmpleadoRequest.MAX_MOTIVO) motivo = it },
+                    label = { Text("Motivo de la baja") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         },
         confirmButton = {
             TextButton(
-                onClick = onConfirmar,
+                onClick = { onConfirmar(motivo.trim()) },
+                enabled = motivo.isNotBlank(),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
                 Text("Eliminar")
@@ -156,6 +177,8 @@ private fun FilaEmpleado(
     registro: RegistroAsistencia?,
     cargandoAsistencia: Boolean,
     errorAsistencia: String?,
+    deOtraSala: Boolean,
+    puedeEliminar: Boolean,
     expandido: Boolean,
     onAlternar: () -> Unit,
     onPedirEliminar: () -> Unit,
@@ -184,12 +207,14 @@ private fun FilaEmpleado(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onPedirEliminar) {
-            Icon(
-                imageVector = Icons.Filled.Delete,
-                contentDescription = "Eliminar a ${empleado.name}",
-                tint = MaterialTheme.colorScheme.error,
-            )
+        if (puedeEliminar) {
+            IconButton(onClick = onPedirEliminar) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "Eliminar a ${empleado.name}",
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
     HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
@@ -207,6 +232,7 @@ private fun FilaEmpleado(
                     EstadoAsistencia.Ausente -> append("Ausente")
                     null -> append(
                         when {
+                            deOtraSala -> "De otra sala (solo ves la de tu sala)"
                             cargandoAsistencia -> "Consultando…"
                             errorAsistencia != null -> errorAsistencia
                             else -> "Sin registrar"

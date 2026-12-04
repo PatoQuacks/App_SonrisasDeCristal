@@ -43,9 +43,6 @@ class ResponsableViewModel(
     private val repositorio: CoordinadoresRepository = CoordinadoresRepository(),
     private val asistencia: AsistenciaSucursalRepository = AsistenciaSucursalRepository(),
 ) : ViewModel() {
-    val nombreResponsable = "Carlos"
-    val plantel = "Plantel A"
-
     var coordinadores by mutableStateOf(emptyList<Coordinador>())
         private set
     var cargandoCoordinadores by mutableStateOf(true)

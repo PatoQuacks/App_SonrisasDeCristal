@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,14 +47,21 @@ private val formatoFechaInicio = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM",
 // Vista general de la estancia para el responsable (pantalla principal después del login).
 @Composable
 fun InicioScreen(
+    // Nombre y sucursal de quien inició sesión (GET /session).
     nombreResponsable: String,
     plantel: String,
     // Números del día; se calculan en PersonalViewModel.resumenDelDia().
     resumen: ResumenInicio,
+    // "Responsable:" o "Coordinador:", según quién inició sesión.
+    etiquetaUsuario: String = "Responsable:",
+    // Día de la sucursal (puede estar en otra zona horaria que el teléfono).
+    fecha: LocalDate = LocalDate.now(),
+    // true mientras se piden a la API los datos de esta pantalla.
+    actualizando: Boolean = false,
     onVerAusencias: () -> Unit = {},
     onVerCapacitaciones: () -> Unit = {},
 ) {
-    val fechaHoy = LocalDate.now()
+    val fechaHoy = fecha
         .format(formatoFechaInicio)
         .replaceFirstChar { it.titlecase(espanolMexico) }
     val colorPresente = MaterialTheme.colorScheme.secondary
@@ -63,6 +71,9 @@ fun InicioScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         EncabezadoPantalla(texto = plantel)
+        if (actualizando) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
 
         Column(
             modifier = Modifier
@@ -71,7 +82,7 @@ fun InicioScreen(
         ) {
             // Responsable y fecha
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                DatoGeneral(etiqueta = "Responsable:", valor = nombreResponsable)
+                DatoGeneral(etiqueta = etiquetaUsuario, valor = nombreResponsable)
                 HorizontalDivider()
                 DatoGeneral(etiqueta = "Fecha:", valor = fechaHoy)
                 HorizontalDivider()
