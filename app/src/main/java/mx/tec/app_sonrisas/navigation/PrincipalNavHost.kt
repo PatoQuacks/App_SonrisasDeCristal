@@ -54,6 +54,7 @@ import mx.tec.app_sonrisas.ui.screens.regresarA
 import mx.tec.app_sonrisas.ui.viewmodel.CapacitacionesViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.DirectorViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.IncidenciasViewModel
+import mx.tec.app_sonrisas.ui.viewmodel.PermisoCoordinador
 import mx.tec.app_sonrisas.ui.viewmodel.PersonalViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.ResponsableViewModel
 import java.time.LocalDate
@@ -77,7 +78,11 @@ fun PrincipalNavHost(
     val sucursalId = usuario?.sucursal?.id
     val responsable: ResponsableViewModel = viewModel(key = "responsable-${usuario?.id}-$sucursalId")
     val zonaSucursal = usuario?.sucursal?.zonaId ?: ZoneId.systemDefault()
-    val puedeCrearCapacitacion = esResponsable && sucursalId != null && !token.isNullOrBlank()
+    val permisos = usuario?.permissions.orEmpty()
+    val puedeCrearCapacitacion = sucursalId != null && !token.isNullOrBlank() &&
+        (esResponsable || esCoordinador && PermisoCoordinador.CREAR_CAPACITACIONES.clave in permisos)
+    val puedeRegistrarIncidencia = esResponsable ||
+        (esCoordinador && !token.isNullOrBlank() && PermisoCoordinador.REGISTRAR_INCIDENCIAS.clave in permisos)
     val capacitaciones: CapacitacionesViewModel =
         viewModel(key = "capacitaciones-${usuario?.id}-$sucursalId")
     val incidencias: IncidenciasViewModel =
@@ -220,8 +225,12 @@ fun PrincipalNavHost(
                 },
             )
         }
-        if (puedeCrearCapacitacion) {
+        if (esResponsable || esCoordinador) {
             composable(Pantalla.AgregarCapacitacion.route) { entrada ->
+                if (!puedeCrearCapacitacion) {
+                    LaunchedEffect(entrada) { navController.regresarA(Pantalla.Capacitaciones) }
+                    return@composable
+                }
                 LaunchedEffect(capacitaciones.guardado) {
                     if (capacitaciones.guardado && navController.currentBackStackEntry == entrada) {
                         navController.popBackStack()
@@ -256,15 +265,23 @@ fun PrincipalNavHost(
                     estado = incidencias.estado,
                     zonaSucursal = usuario.sucursal?.zonaId,
                     onReintentar = { incidencias.cargar(token, ambito) },
-                    onAgregar = {
-                        if (!incidencias.guardando) {
-                            incidencias.prepararFormulario()
-                            navController.navigate(Pantalla.AgregarIncidencia.route) { launchSingleTop = true }
+                    onAgregar = if (puedeRegistrarIncidencia) {
+                        {
+                            if (!incidencias.guardando) {
+                                incidencias.prepararFormulario()
+                                navController.navigate(Pantalla.AgregarIncidencia.route) { launchSingleTop = true }
+                            }
                         }
+                    } else {
+                        null
                     },
                 )
             }
             composable(Pantalla.AgregarIncidencia.route) { entrada ->
+                if (!puedeRegistrarIncidencia) {
+                    LaunchedEffect(entrada) { navController.regresarA(Pantalla.Incidencias) }
+                    return@composable
+                }
                 LaunchedEffect(token, usuario.id, sucursalId) {
                     incidencias.cargarFormulario(token, sucursalId)
                 }

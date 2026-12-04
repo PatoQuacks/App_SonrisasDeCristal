@@ -36,5 +36,5 @@ fun PerfilData.toUsuario(): Usuario = Usuario(
         SucursalPerfil(id = id, nombre = subsidiaryName)
     },
     salaId = roomId,
-    //permissions = permissions,
+    permissions = permissions,
 )
