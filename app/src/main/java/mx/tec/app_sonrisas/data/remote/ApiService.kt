@@ -23,7 +23,10 @@ import mx.tec.app_sonrisas.data.model.RegistrarAsistenciaSucursalRequest
 import mx.tec.app_sonrisas.data.model.RegistrarSalidasSucursalRequest
 import mx.tec.app_sonrisas.data.model.RegistroAsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
+import mx.tec.app_sonrisas.data.model.ReporteDiarioDataResponse
 import mx.tec.app_sonrisas.data.model.SalasResponse
+import mx.tec.app_sonrisas.data.model.SyncDataResponse
+import mx.tec.app_sonrisas.data.model.SyncRequest
 import mx.tec.app_sonrisas.data.model.TiposIncidenciaResponse
 import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
@@ -203,4 +206,19 @@ interface ApiService {
         @Query("to") to: String,
         @Query("format") format: String = "json"
     ): ApiResponse<mx.tec.app_sonrisas.data.model.AsistenciaDataResponse>
+
+    @GET("report")
+    suspend fun obtenerReporteDiario(
+        @Header("Authorization") auth: String,
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Query("subsidiary_id") sucursalId: Int,
+        @Query("format") format: String = "json"
+    ): ApiResponse<ReporteDiarioDataResponse>
+
+    @POST("sync")
+    suspend fun sincronizarAsistencias(
+        @Header("Authorization") auth: String,
+        @Body body: SyncRequest
+    ): ApiResponse<SyncDataResponse>
 }

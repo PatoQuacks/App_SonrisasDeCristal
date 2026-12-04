@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mx.tec.app_sonrisas.data.model.AsistenciaReporteDto
 import mx.tec.app_sonrisas.data.model.CoberturaDto
+import mx.tec.app_sonrisas.data.model.ReporteDiaDto
+import mx.tec.app_sonrisas.data.model.ReporteTotalDto
 import mx.tec.app_sonrisas.data.model.RotacionDto
 import mx.tec.app_sonrisas.data.model.SubsidiaryDto
 import mx.tec.app_sonrisas.data.remote.RetrofitClient
@@ -42,7 +44,10 @@ data class DirectorUiState(
     val fechaInicio: String = LocalDate.now().withDayOfMonth(1).toString(),
     val fechaFin: String = LocalDate.now().toString(),
     val mesesDisponibles: List<String> = generarUltimosMeses(6),
-    val mesSeleccionadoFiltro: String = generarUltimosMeses(1).first()
+    val mesSeleccionadoFiltro: String = generarUltimosMeses(1).first(),
+    val reporteDiario: List<ReporteDiaDto> = emptyList(),
+    val reporteTotal: ReporteTotalDto? = null,
+    val cargandoReporteDiario: Boolean = false
 )
 
 class DirectorViewModel(
@@ -138,5 +143,60 @@ class DirectorViewModel(
     fun actualizarRangoFechas(token: String, from: String, to: String) {
         _uiState.update { it.copy(fechaInicio = from, fechaFin = to) }
         cargarDatos(token)
+    }
+
+    fun cargarReporteDiario(
+        token: String,
+        sucursalId: Int?,
+        anio: Int,
+        mes: Int
+    ) {
+        val tokenActivo = token.ifBlank { ultimoToken }
+
+        if (sucursalId == null || tokenActivo.isBlank()) {
+            _uiState.update { 
+                it.copy(
+                    reporteDiario = emptyList(), 
+                    reporteTotal = null,
+                    cargandoReporteDiario = false
+                ) 
+            }
+            return
+        }
+
+        val inicioMes = LocalDate.of(anio, mes, 1)
+        val finMes = inicioMes.withDayOfMonth(inicioMes.lengthOfMonth())
+        val hoy = LocalDate.now()
+
+        val fechaFin = if (finMes.isAfter(hoy)) hoy else finMes
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(cargandoReporteDiario = true) }
+            try {
+                val auth = if (tokenActivo.startsWith("Bearer ")) tokenActivo else "Bearer $tokenActivo"
+                val resp = mx.tec.app_sonrisas.data.remote.RetrofitClient.api.obtenerReporteDiario(
+                    auth = auth,
+                    from = inicioMes.toString(),
+                    to = fechaFin.toString(),
+                    sucursalId = sucursalId
+                )
+                
+                _uiState.update {
+                    it.copy(
+                        reporteDiario = resp.data?.days.orEmpty(),
+                        reporteTotal = resp.data?.total,
+                        cargandoReporteDiario = false
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        reporteDiario = emptyList(), 
+                        reporteTotal = null,
+                        cargandoReporteDiario = false
+                    ) 
+                }
+            }
+        }
     }
 }

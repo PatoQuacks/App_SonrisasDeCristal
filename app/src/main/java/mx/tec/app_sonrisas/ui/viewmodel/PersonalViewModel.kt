@@ -129,7 +129,6 @@ class PersonalViewModel(
             try {
                 empleados = repository.getEmpleados(token)
             } catch (e: Exception) {
-                android.util.Log.e("PersonalViewModel", "Error al cargar empleados", e)
                 errorEmpleados = e.localizedMessage ?: e.message ?: e.toString()
             } finally {
                 cargandoEmpleados = false

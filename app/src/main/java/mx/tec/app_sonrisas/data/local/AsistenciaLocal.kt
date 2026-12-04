@@ -25,29 +25,29 @@ data class AsistenciaLocal(
     val clientUuid: String = UUID.randomUUID().toString(),
 
     @ColumnInfo(name = "server_id")
-    val serverId: Int? = null,           // "id" del servidor (null si aún no se sube)
+    val serverId: Int? = null,
 
     @ColumnInfo(name = "employee_id")
     val employeeId: Int,
 
     @ColumnInfo(name = "status")
-    val status: String,                  // "ON_TIME", "LATE", "ABSENT"
+    val status: String,
 
     @ColumnInfo(name = "registered_by")
     val registeredBy: Int? = null,
 
     @ColumnInfo(name = "registered_at")
-    val registeredAt: String? = null,    // ISO-8601
+    val registeredAt: String? = null,
 
     @ColumnInfo(name = "occurred_at")
-    val occurredAt: String,              // ISO-8601
+    val occurredAt: String,
 
     @ColumnInfo(name = "work_date")
-    val workDate: String,                // "2026-12-03"
+    val workDate: String,
 
     @ColumnInfo(name = "reason")
     val reason: String? = null,
 
     @ColumnInfo(name = "sync")
-    val sync: Boolean = false            // false = pendiente, true = sincronizada
+    val sync: Boolean = false
 )

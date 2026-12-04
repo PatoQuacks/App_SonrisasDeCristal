@@ -5,6 +5,8 @@ import mx.tec.app_sonrisas.data.local.AsistenciaDao
 import mx.tec.app_sonrisas.data.local.AsistenciaLocal
 import mx.tec.app_sonrisas.data.local.EmpleadoDao
 import mx.tec.app_sonrisas.data.local.EmpleadoLocal
+import mx.tec.app_sonrisas.data.model.SyncItemRequest
+import mx.tec.app_sonrisas.data.model.SyncRequest
 import mx.tec.app_sonrisas.data.remote.ApiService
 import java.io.IOException
 import java.time.OffsetDateTime
@@ -15,6 +17,9 @@ class AsistenciaOfflineRepository(
     private val asistenciaDao: AsistenciaDao,
     private val api: ApiService
 ) {
+    private fun bearer(token: String): String =
+        if (token.startsWith("Bearer ")) token else "Bearer $token"
+
     val empleados: Flow<List<EmpleadoLocal>> = empleadoDao.obtenerTodos()
     val pendientesCount: Flow<Int> = asistenciaDao.contarPendientes()
 
@@ -25,12 +30,35 @@ class AsistenciaOfflineRepository(
         empleadoDao.insertarTodos(empleados)
     }
 
-    // Guarda asistencias que ya vienen del servidor (sync = true)
+    suspend fun sincronizarEmpleados(token: String, sucursalId: Int? = null): Boolean {
+        return try {
+            val response = api.enlistarEmpleados(
+                auth = bearer(token),
+                sucursalId = sucursalId
+            )
+            val locales = response.data?.employees.orEmpty().map { emp ->
+                EmpleadoLocal(
+                    id = emp.id,
+                    nombre = emp.name,
+                    trabajo = emp.occupation?.takeIf { it.isNotBlank() } ?: "Sin puesto asignado",
+                    sucursalId = emp.subsidiaryId
+                )
+            }
+            if (locales.isNotEmpty()) {
+                empleadoDao.insertarTodos(locales)
+            }
+            true
+        } catch (e: IOException) {
+            false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     suspend fun guardarAsistenciasDelServidor(asistencias: List<AsistenciaLocal>) {
         asistenciaDao.insertarTodas(asistencias.map { it.copy(sync = true) })
     }
 
-    // 1. Tomar asistencia offline/online: SIEMPRE guarda primero en Room con sync = false
     suspend fun tomarAsistencia(
         employeeId: Int,
         status: String,
@@ -53,17 +81,43 @@ class AsistenciaOfflineRepository(
         )
     }
 
-    // 2. Con señal: sube las que tienen sync = 0 y las marca con sync = 1
-    suspend fun enviarPendientes(
-        enviarUno: suspend (AsistenciaLocal) -> Int? // devuelve el serverId asignado por la API
-    ) {
-        try {
-            for (asistencia in asistenciaDao.pendientes()) {
-                val serverId = enviarUno(asistencia)
-                asistenciaDao.marcarSincronizada(asistencia.clientUuid, serverId)
+    suspend fun enviarPendientes(token: String): Int {
+        val pendientes = asistenciaDao.pendientes()
+        if (pendientes.isEmpty()) return 0
+
+        val items = pendientes.map { a ->
+            SyncItemRequest(
+                clientUuid = a.clientUuid,
+                type = "attendance",
+                employeeId = a.employeeId,
+                status = a.status,
+                occurredAt = a.occurredAt,
+                workDate = a.workDate,
+                reason = a.reason
+            )
+        }
+
+        return try {
+            val response = api.sincronizarAsistencias(
+                auth = bearer(token),
+                body = SyncRequest(items)
+            )
+            val results = response.data?.results.orEmpty()
+            var sincronizadas = 0
+            for (res in results) {
+                if (!res.status.equals("rejected", ignoreCase = true)) {
+                    asistenciaDao.marcarSincronizada(
+                        clientUuid = res.clientUuid,
+                        serverId = res.data?.attendance?.id
+                    )
+                    sincronizadas++
+                }
             }
+            sincronizadas
         } catch (e: IOException) {
-            // Sin internet: se quedan con sync = 0 para el siguiente intento
+            0
+        } catch (e: Exception) {
+            0
         }
     }
 }

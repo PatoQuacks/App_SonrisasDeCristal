@@ -42,6 +42,21 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
         0
     )
 
+    fun sincronizarEmpleados(token: String, sucursalId: Int? = null) {
+        if (token.isBlank()) return
+        viewModelScope.launch {
+            repo.sincronizarEmpleados(token, sucursalId)
+        }
+    }
+
+    fun sincronizarTodo(token: String, sucursalId: Int? = null) {
+        if (token.isBlank()) return
+        viewModelScope.launch {
+            repo.enviarPendientes(token)
+            repo.sincronizarEmpleados(token, sucursalId)
+        }
+    }
+
     fun guardarCatalogoEmpleados(lista: List<EmpleadoLocal>) {
         viewModelScope.launch {
             repo.guardarEmpleadosLocales(lista)
