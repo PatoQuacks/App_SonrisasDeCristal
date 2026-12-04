@@ -7,8 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import mx.tec.app_sonrisas.data.model.AsistenciaPorEmpleado
+import mx.tec.app_sonrisas.data.model.BajaEmpleadoRequest
 import mx.tec.app_sonrisas.data.model.CapacitacionEmpleado
 import mx.tec.app_sonrisas.data.model.Employee
 import mx.tec.app_sonrisas.data.model.EstadoAsistenciaPersonal
@@ -20,6 +22,7 @@ import mx.tec.app_sonrisas.data.model.RegistroAsistenciaPersonal
 import mx.tec.app_sonrisas.data.model.Sala
 import mx.tec.app_sonrisas.data.repository.AsistenciaSucursalRepository
 import mx.tec.app_sonrisas.data.repository.EmpleadoRepository
+import mx.tec.app_sonrisas.data.remote.mensajeApi
 import mx.tec.app_sonrisas.navigation.NivelUsuario
 import retrofit2.HttpException
 import java.time.DayOfWeek
@@ -27,12 +30,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.UUID
-
-private const val ID_SUCURSAL_SAN_PEDRO = 1
-
-// Plantilla fija del turno matutino que muestra Inicio (hardcodeada para la demo).
-private const val ID_TURNO_MATUTINO = 1
-private const val EMPLEADOS_TURNO_MATUTINO = 11
 
 enum class EstadoAsistencia(val letra: String, val etiqueta: String) {
     Presente("P", "Presente"),
@@ -43,6 +40,8 @@ enum class EstadoAsistencia(val letra: String, val etiqueta: String) {
 data class RegistroAsistencia(
     val estado: EstadoAsistencia,
     val motivo: String = "",
+    // Nombre de quien registró la asistencia (registered_by). Solo lo usa Empleados.
+    val anotadoPor: String? = null,
 )
 
 internal data class AsistenciaSucursalDia(
@@ -121,29 +120,78 @@ class PersonalViewModel(
     var errorEmpleados by mutableStateOf<String?>(null)
         private set
 
-    // Función para cargar los empleados cuando tengas el token de la sesión
+    // Pide la lista de empleados a la API (GET /employee) cada vez que se llama, para que
+    // las altas y bajas se vean en cuanto se regresa a la pantalla.
     fun cargarEmpleados(token: String) {
-        viewModelScope.launch {
-            cargandoEmpleados = true
-            errorEmpleados = null
-            try {
-                empleados = repository.getEmpleados(token)
-            } catch (e: Exception) {
-                android.util.Log.e("PersonalViewModel", "Error al cargar empleados", e)
-                errorEmpleados = e.localizedMessage ?: e.message ?: e.toString()
-            } finally {
-                cargandoEmpleados = false
+        viewModelScope.launch { cargarEmpleadosAhora(token) }
+    }
+
+    private suspend fun cargarEmpleadosAhora(token: String) {
+        cargandoEmpleados = true
+        errorEmpleados = null
+        try {
+            empleados = repository.getEmpleados(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("PersonalViewModel", "Error al cargar empleados", e)
+            errorEmpleados = when ((e as? HttpException)?.code()) {
+                401 -> "Tu sesión expiró. Vuelve a iniciar sesión."
+                403 -> "Tu cuenta no tiene permiso para consultar empleados."
+                else -> e.localizedMessage ?: e.message ?: e.toString()
             }
+        } finally {
+            cargandoEmpleados = false
         }
     }
 
-    // Último ID de empleado usado. Los IDs no se reutilizan al eliminar a alguien, para que
-    // un empleado nuevo no "herede" las incidencias o registros de uno que se dio de baja.
-    private var ultimoIdEmpleado = empleados.maxOfOrNull { it.id } ?: 0
-
     val nombresRoles = repository.getNombresRoles()
-    val tiposDePersonal = repository.getTiposDePersonal()
-    val horarios = repository.getHorarios()
+
+    // Turnos de la base (GET /schedule) como texto, por ejemplo "Matutino (07:00 – 15:00)".
+    // Los usan Empleados, Inicio y Agregar empleado.
+    val nombresHorarios: Map<Int, String>
+        get() {
+            val hoy = LocalDate.now().dayOfWeek
+            return horariosAsistencia.associate { it.id to it.etiqueta(hoy) }
+        }
+
+    // Tipos de personal de la base (GET /personnel-type), id -> nombre, para Agregar empleado.
+    var tiposPersonal by mutableStateOf<Map<Int, String>>(emptyMap())
+        private set
+    var cargandoCatalogos by mutableStateOf(false)
+        private set
+    var errorCatalogos by mutableStateOf<String?>(null)
+        private set
+
+    // Catálogos del formulario Agregar empleado: tipos de personal y turnos, en paralelo.
+    fun cargarCatalogosEmpleado(token: String?) {
+        if (token.isNullOrBlank()) {
+            errorCatalogos = "Vuelve a iniciar sesión para cargar los catálogos."
+            return
+        }
+        cargandoCatalogos = true
+        errorCatalogos = null
+        viewModelScope.launch {
+            try {
+                coroutineScope {
+                    launch {
+                        tiposPersonal = repository.getTiposPersonal(token).associate { it.id to it.nombre }
+                    }
+                    launch { horariosAsistencia = asistenciaRepository.obtenerHorarios(token) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("PersonalViewModel", "Error al cargar catálogos", e)
+                errorCatalogos = when ((e as? HttpException)?.code()) {
+                    401 -> "Tu sesión expiró. Vuelve a iniciar sesión."
+                    else -> "No se pudieron cargar los tipos de personal y los turnos."
+                }
+            } finally {
+                cargandoCatalogos = false
+            }
+        }
+    }
 
     var salas by mutableStateOf(emptyList<Sala>())
         private set
@@ -232,40 +280,142 @@ class PersonalViewModel(
     var empleadoRecienAgregado by mutableStateOf<String?>(null)
         private set
 
-    // Correos ya usados (en minúsculas), para avisar si el usuario ya existe.
+    // Correos ya usados (en minúsculas), para avisar antes de llamar a la API si ya existe.
     val correosRegistrados: Set<String>
         get() = empleados.map { it.email.lowercase() }.toSet()
 
-    fun agregarEmpleado(nuevo: NuevoEmpleado) {
-        val empleado = Employee(
-            id = ++ultimoIdEmpleado,
-            subsidiaryId = ID_SUCURSAL_SAN_PEDRO,
-            roomId = nuevo.roomId,
-            // Quien se da de alta en "Agregar empleado" tiene el rol de empleado.
-            roleId = NivelUsuario.EMPLEADO,
-            scheduleId = nuevo.scheduleId,
-            name = nuevo.nombre,
-            email = nuevo.correo,
-            occupation = nuevo.occupation,
-        )
-        // Va al inicio de la lista para que se vea en cuanto se regresa a Empleados.
-        empleados = listOf(empleado) + empleados
-        empleadoRecienAgregado = nuevo.nombre
+    // El alta ya quedó en la base (AgregarEmpleadoViewModel hizo el POST): solo falta el aviso.
+    // La lista se vuelve a pedir a la API al regresar a Empleados.
+    fun avisarEmpleadoAgregado(nombre: String) {
+        empleadoRecienAgregado = nombre
     }
 
     fun avisoEmpleadoMostrado() {
         empleadoRecienAgregado = null
     }
 
+    // Da de baja al empleado en la base (POST /employee/{id}/termination). Solo cuando el
+    // servidor la confirma se quita de la lista; si no, se queda y onResultado dice por qué.
+    fun darDeBajaEmpleado(
+        token: String?,
+        empleado: Employee,
+        motivo: String,
+        onResultado: (String) -> Unit,
+    ) {
+        if (token.isNullOrBlank()) {
+            onResultado("Vuelve a iniciar sesión para dar de baja.")
+            return
+        }
+        viewModelScope.launch {
+            val aviso = try {
+                repository.darDeBaja(token, empleado.id, motivo.trim().take(BajaEmpleadoRequest.MAX_MOTIVO))
+                quitarEmpleadoDeListas(empleado.id)
+                "${empleado.name} quedó dado de baja"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("PersonalViewModel", "Error al dar de baja", e)
+                val http = e as? HttpException
+                when (http?.code()) {
+                    400 -> "No se pudo dar de baja: " + (http?.mensajeApi() ?: "revisa el motivo.")
+                    401 -> "Tu sesión expiró. Vuelve a iniciar sesión."
+                    403 -> "Tu cuenta no tiene permiso para dar de baja a este empleado."
+                    404 -> "Ese empleado ya no existe en la base."
+                    else -> "No se pudo confirmar la baja. Intenta de nuevo."
+                }
+            }
+            onResultado(aviso)
+        }
+    }
+
     // Retira al empleado de las listas que ya están cargadas.
-    fun eliminarEmpleado(id: Int) {
+    private fun quitarEmpleadoDeListas(id: Int) {
         empleados = empleados.filterNot { it.id == id }
+        asistenciaEmpleados = asistenciaEmpleados - id
         asistenciaSucursal = asistenciaSucursal?.let {
             it.copy(
                 empleados = it.empleados.filterNot { empleado -> empleado.id == id },
                 registros = it.registros - id,
                 salidas = it.salidas - id,
             )
+        }
+    }
+
+    // Asistencia de hoy para el desplegable de Empleados, con quién la registró.
+    var asistenciaEmpleados by mutableStateOf<Map<Int, RegistroAsistencia>>(emptyMap())
+        private set
+    var cargandoAsistenciaEmpleados by mutableStateOf(false)
+        private set
+    var errorAsistenciaEmpleados by mutableStateOf<String?>(null)
+        private set
+    private var consultaAsistenciaEmpleados: Job? = null
+
+    // id -> nombre de quienes ya se buscaron, para no repetir GET /employee/{id}.
+    private val nombresRegistradores = mutableMapOf<Int, String>()
+
+    // GET /attendance del día; de cada empleado se toma su llegada con work_date de hoy
+    // (las salidas no cuentan) y se traduce registered_by a un nombre.
+    fun cargarAsistenciaEmpleados(token: String?, sucursalId: Int?, fecha: LocalDate) {
+        consultaAsistenciaEmpleados?.cancel()
+        if (token.isNullOrBlank()) {
+            asistenciaEmpleados = emptyMap()
+            cargandoAsistenciaEmpleados = false
+            errorAsistenciaEmpleados = "Vuelve a iniciar sesión"
+            return
+        }
+        cargandoAsistenciaEmpleados = true
+        errorAsistenciaEmpleados = null
+        consultaAsistenciaEmpleados = viewModelScope.launch {
+            try {
+                val filas = asistenciaRepository.obtenerAsistenciaTodosLosRoles(token, sucursalId, fecha)
+                // La respuesta trae a todos los de las salas (también coordinadores y
+                // responsables), así que casi siempre el nombre ya viene aquí.
+                filas.forEach { nombresRegistradores[it.empleado.id] = it.empleado.name }
+                empleados.forEach { nombresRegistradores[it.id] = it.name }
+
+                val dia = fecha.toString()
+                val llegadas = filas.mapNotNull { fila ->
+                    fila.registros
+                        .filter { it.fecha == dia && it.estado != EstadoAsistenciaPersonal.EXITED }
+                        .maxByOrNull { it.id }
+                        ?.let { fila.empleado.id to it }
+                }
+
+                // Quien registró y no venía en la lista: se pide su nombre a la API.
+                llegadas.mapNotNull { (_, llegada) -> llegada.registradoPorId }
+                    .distinct()
+                    .filterNot { it in nombresRegistradores }
+                    .forEach { id ->
+                        try {
+                            nombresRegistradores[id] = repository.getNombreEmpleado(token, id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("PersonalViewModel", "Sin nombre para el empleado $id", e)
+                        }
+                    }
+
+                asistenciaEmpleados = llegadas.mapNotNull { (empleadoId, llegada) ->
+                    val registro = llegada.comoRegistroAsistencia() ?: return@mapNotNull null
+                    val anotadoPor = llegada.registradoPorId?.let { id ->
+                        val nombre = nombresRegistradores[id] ?: "Empleado #$id"
+                        if (id == empleadoId) "$nombre (registro propio)" else nombre
+                    }
+                    empleadoId to registro.copy(anotadoPor = anotadoPor)
+                }.toMap()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("PersonalViewModel", "Error al cargar la asistencia de Empleados", e)
+                asistenciaEmpleados = emptyMap()
+                // Se muestra después de "Asistencia:" en el desplegable.
+                errorAsistenciaEmpleados = when ((e as? HttpException)?.code()) {
+                    401 -> "Tu sesión expiró, vuelve a iniciar sesión"
+                    403 -> "Tu cuenta no tiene permiso para consultarla"
+                    else -> "No se pudo consultar"
+                }
+            }
+            cargandoAsistenciaEmpleados = false
         }
     }
 
@@ -315,12 +465,36 @@ class PersonalViewModel(
         consultaAsistenciaDenegada == ConsultaAsistenciaSucursal(token, sucursalId, fecha)
 
     suspend fun cargarHorariosAsistencia(token: String?) {
-        horariosAsistencia = if (token.isNullOrBlank()) emptyList() else try {
-            asistenciaRepository.obtenerHorarios(token)
+        if (token.isNullOrBlank()) {
+            horariosAsistencia = emptyList()
+            return
+        }
+        try {
+            horariosAsistencia = asistenciaRepository.obtenerHorarios(token)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            emptyList()
+            // Si falla, se quedan los turnos que ya se tenían.
+        }
+    }
+
+    var actualizandoInicio by mutableStateOf(false)
+        private set
+
+    // Todo lo que muestra Inicio, pedido a la API en paralelo en cuanto se entra (también
+    // justo después de iniciar sesión): empleados, asistencia del día y turnos. Antes la
+    // asistencia solo se pedía al abrir la pestaña Asistencia.
+    suspend fun actualizarInicio(token: String?, sucursalId: Int?, fecha: LocalDate) {
+        if (token.isNullOrBlank()) return
+        actualizandoInicio = true
+        try {
+            coroutineScope {
+                launch { cargarEmpleadosAhora(token) }
+                launch { cargarAsistenciaSucursal(token, sucursalId, fecha) }
+                launch { cargarHorariosAsistencia(token) }
+            }
+        } finally {
+            actualizandoInicio = false
         }
     }
 
@@ -334,28 +508,38 @@ class PersonalViewModel(
     // Resumen para Inicio. Lee estados de Compose (empleados y asistencia), así que Inicio
     // se vuelve a dibujar solo cuando cambian. Las capacitaciones llegan de CapacitacionesViewModel.
     fun resumenDelDia(fecha: LocalDate, capacitaciones: List<CapacitacionEmpleado>): ResumenInicio {
-        val idsActuales = empleados.map { it.id }.toSet()
-        val registros = asistenciaSucursalDelDia(fecha).filterKeys { it in idsActuales }
+        // El personal de quien consulta, según la hoja de asistencia del día (GET /attendance):
+        // el responsable ve todas las salas de su sucursal y el coordinador, la suya.
+        // Mientras esa hoja llega, se usa la lista de empleados.
+        val dia = asistenciaSucursal?.takeIf { it.fecha == fecha }
+        val plantilla = dia?.empleados ?: empleados.filter { it.roleId == NivelUsuario.EMPLEADO }
+        val idsActuales = plantilla.map { it.id }.toSet()
+        val registros = dia?.registros.orEmpty().filterKeys { it in idsActuales }
         fun cuantos(estado: EstadoAsistencia) = registros.values.count { it.estado == estado }
 
         val llegaron = registros.filterValues {
             it.estado == EstadoAsistencia.Presente || it.estado == EstadoAsistencia.Tardanza
         }.keys
-        // Los turnos del catálogo y, si algún empleado tiene otro, también ese.
-        val idsTurno = (horarios.keys + empleados.mapNotNull { it.scheduleId }).distinct()
+        // Un renglón por cada turno de la base que tenga personal, en el orden del catálogo,
+        // y uno más para quien no tenga turno asignado.
+        val nombresTurnos = nombresHorarios
+        val ordenCatalogo = horariosAsistencia.map { it.id }
+        val idsTurno = plantilla.mapNotNull { it.scheduleId }
+            .distinct()
+            .sortedBy { id -> ordenCatalogo.indexOf(id).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+        val sinTurno = plantilla.filter { it.scheduleId == null }
         val turnos = idsTurno.map { idTurno ->
-            val delTurno = empleados.filter { it.scheduleId == idTurno }
-            // El matutino siempre muestra 11 empleados; los demás turnos, los que haya.
-            val total = if (idTurno == ID_TURNO_MATUTINO) EMPLEADOS_TURNO_MATUTINO else delTurno.size
+            val delTurno = plantilla.filter { it.scheduleId == idTurno }
             ResumenTurno(
-                nombre = horarios[idTurno] ?: "Turno $idTurno",
-                presentes = delTurno.count { it.id in llegaron }.coerceAtMost(total),
-                total = total,
+                nombre = nombresTurnos[idTurno] ?: "Turno $idTurno",
+                presentes = delTurno.count { it.id in llegaron },
+                total = delTurno.size,
             )
+        } + if (sinTurno.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(ResumenTurno("Sin turno asignado", sinTurno.count { it.id in llegaron }, sinTurno.size))
         }
-        // El total de empleados es la suma de los turnos (con el matutino fijo en 11),
-        // más quien no tenga turno asignado.
-        val totalEmpleados = turnos.sumOf { it.total } + empleados.count { it.scheduleId == null }
 
         // "Esta semana" = de hoy al domingo.
         val domingo = fecha.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
@@ -363,7 +547,7 @@ class PersonalViewModel(
             presentes = cuantos(EstadoAsistencia.Presente),
             tardanzas = cuantos(EstadoAsistencia.Tardanza),
             ausentes = cuantos(EstadoAsistencia.Ausente),
-            totalEmpleados = totalEmpleados,
+            totalEmpleados = plantilla.size,
             turnos = turnos,
             ausenciasSinJustificar = registros.values.count {
                 it.estado == EstadoAsistencia.Ausente && it.motivo.isBlank()

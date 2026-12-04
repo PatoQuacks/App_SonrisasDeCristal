@@ -138,18 +138,21 @@ fun PrincipalNavHost(
             )
         }
         composable(Pantalla.Inicio.route) {
-            // Inicio es la primera pantalla: trae los empleados (si aún no están) para que
-            // Inicio y Asistencia los tengan, y las capacitaciones para el pendiente de la semana.
-            LaunchedEffect(token, sucursalId) {
-                if (token != null && personal.empleados.isEmpty() && !personal.cargandoEmpleados) {
-                    personal.cargarEmpleados(token)
-                }
+            // Inicio es la primera pantalla después de iniciar sesión. En cuanto se entra se
+            // pide a la API todo lo que muestra (empleados, asistencia del día, turnos y
+            // capacitaciones), así sale actualizado sin pasar antes por la pestaña Asistencia.
+            val fecha = LocalDate.now(zonaSucursal)
+            LaunchedEffect(token, sucursalId, fecha) {
                 capacitaciones.cargar(token, sucursalId)
+                personal.actualizarInicio(token, sucursalId, fecha)
             }
             InicioScreen(
-                nombreResponsable = responsable.nombreResponsable,
-                plantel = responsable.plantel,
-                resumen = personal.resumenDelDia(LocalDate.now(zonaSucursal), capacitaciones.capacitaciones),
+                nombreResponsable = usuario?.nombre ?: usuario?.correo.orEmpty(),
+                plantel = usuario?.sucursal?.nombre ?: "Sucursal",
+                resumen = personal.resumenDelDia(fecha, capacitaciones.capacitaciones),
+                etiquetaUsuario = if (esCoordinador) "Coordinador:" else "Responsable:",
+                fecha = fecha,
+                actualizando = personal.actualizandoInicio,
                 onVerAusencias = { navController.navegarAPantalla(Pantalla.Asistencia) },
                 onVerCapacitaciones = { navController.navegarAPantalla(Pantalla.Capacitaciones) },
             )
@@ -307,7 +310,12 @@ fun PrincipalNavHost(
                 if (token != null) {
                     personal.cargarEmpleados(token)
                 }
+                // Asistencia de hoy y quién la registró (GET /attendance, registered_by).
+                personal.cargarAsistenciaEmpleados(token, sucursalId, LocalDate.now(zonaSucursal))
+                // Nombres de los turnos de la base (GET /schedule).
+                personal.cargarHorariosAsistencia(token)
             }
+            val contextoEmpleados = LocalContext.current
 
             // Mostrar indicador de carga mientras se obtienen los empleados de la API
             if (personal.cargandoEmpleados) {
@@ -332,9 +340,19 @@ fun PrincipalNavHost(
                 EmpleadosScreen(
                     empleados = personal.empleados,
                     nombresRoles = personal.nombresRoles,
-                    asistencia = personal.asistenciaSucursalDelDia(LocalDate.now(zonaSucursal)),
-                    horarios = personal.horarios,
-                    onEliminar = { empleado -> personal.eliminarEmpleado(empleado.id) },
+                    asistencia = personal.asistenciaEmpleados,
+                    cargandoAsistencia = personal.cargandoAsistenciaEmpleados,
+                    errorAsistencia = personal.errorAsistenciaEmpleados,
+                    horarios = personal.nombresHorarios,
+                    // Solo el Responsable puede dar de baja (write.employee.local).
+                    puedeEliminar = esResponsable,
+                    // El coordinador solo ve la asistencia de su sala.
+                    salaPropia = if (esCoordinador) usuario?.salaId else null,
+                    onEliminar = { empleado, motivo ->
+                        personal.darDeBajaEmpleado(token, empleado, motivo) { aviso ->
+                            Toast.makeText(contextoEmpleados, aviso, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                 )
             }
 
@@ -404,7 +422,11 @@ fun PrincipalNavHost(
             )
         }
         composable(Pantalla.AgregarEmpleado.route) {
-            LaunchedEffect(token) { personal.cargarSalas(token) }
+            // Catálogos de la base para el formulario: salas, tipos de personal y turnos.
+            LaunchedEffect(token) {
+                personal.cargarSalas(token)
+                personal.cargarCatalogosEmpleado(token)
+            }
             val abrirAgregarSala: (() -> Unit)? = if (esResponsable) {
                 { navController.navigate(Pantalla.AgregarSala.route) { launchSingleTop = true } }
             } else {
@@ -412,18 +434,22 @@ fun PrincipalNavHost(
             }
             AgregarEmpleadoScreen(
                 token = token,
-                tiposDePersonal = personal.tiposDePersonal,
+                tiposDePersonal = personal.tiposPersonal,
                 salas = personal.nombresSalas,
                 cargandoSalas = personal.cargandoSalas,
                 errorSalas = personal.errorSalas,
-                horarios = personal.horarios,
+                horarios = personal.nombresHorarios,
+                cargandoCatalogos = personal.cargandoCatalogos,
+                errorCatalogos = personal.errorCatalogos,
                 correosRegistrados = personal.correosRegistrados,
                 onCancelar = { navController.popBackStack() },
-                onEmpleadoAgregado = { nuevo ->
-                    personal.agregarEmpleado(nuevo)
+                // Ya quedó en la base: aviso y de regreso a Empleados, que vuelve a pedir la lista.
+                onEmpleadoAgregado = { nombre ->
+                    personal.avisarEmpleadoAgregado(nombre)
                     navController.regresarA(Pantalla.Empleados)
                 },
                 onReintentarSalas = { personal.cargarSalas(token) },
+                onReintentarCatalogos = { personal.cargarCatalogosEmpleado(token) },
                 onAgregarSala = abrirAgregarSala,
             )
         }

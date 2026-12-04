@@ -51,8 +51,9 @@ fun LoginScreen(
     val estado by sesionViewModel.estado.collectAsState()
 
     // Cuando llega el token, entramos a la app.
-    LaunchedEffect(estado.token) {
-        if (estado.token != null) onLoginExitoso()
+    // Mientras se cierra la sesión anterior, su token todavía está aquí: no cuenta.
+    LaunchedEffect(estado.token, estado.cerrandoSesion) {
+        if (estado.token != null && !estado.cerrandoSesion) onLoginExitoso()
     }
 
     Scaffold { innerPadding ->

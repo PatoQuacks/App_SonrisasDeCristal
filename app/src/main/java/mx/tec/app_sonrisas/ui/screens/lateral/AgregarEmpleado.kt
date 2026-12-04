@@ -1,6 +1,5 @@
 package mx.tec.app_sonrisas.ui.screens.lateral
 
-import android.text.TextUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import mx.tec.app_sonrisas.ui.components.CampoFormulario
@@ -38,34 +38,39 @@ import mx.tec.app_sonrisas.ui.components.TituloSeccion
 import mx.tec.app_sonrisas.ui.viewmodel.AgregarEmpleadoViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.NuevoEmpleado
 
-// Por el momento solo se pide un mínimo de caracteres.
+// La API pide al menos 8 caracteres para cambiar una contraseña; se usa el mismo mínimo.
 private const val MIN_CARACTERES_CONTRASENA = 8
 
 // Formulario para dar de alta a un empleado de la sucursal. Está en tres partes:
-//   1. Datos del empleado: nombre, turno (matutino o vespertino), tipo de personal y sala.
-//   2. Acceso a la app: nombre de usuario (cualquiera, no tiene que ser correo) y contraseña.
+//   1. Datos del empleado: nombre, turno, tipo de personal y sala (catálogos de la base).
+//   2. Acceso a la app: correo y contraseña con los que el empleado iniciará sesión.
 //   3. Botones: Cancelar / Guardar empleado.
-// Al guardar se valida el formulario y luego se pregunta a la API si el usuario ya existe
-// (AgregarEmpleadoViewModel). Si ya existe, se avisa debajo del campo de usuario;
-// si no, se entrega el empleado con onEmpleadoAgregado y la navegación regresa a Empleados.
+// Al guardar se valida el formulario y se da de alta en la base (POST /employee, en
+// AgregarEmpleadoViewModel). Si el correo ya existe, se avisa debajo del campo; si se
+// guardó, se entrega el nombre con onEmpleadoAgregado y la navegación regresa a Empleados.
 @Composable
 fun AgregarEmpleadoScreen(
     token: String?,
-    tiposDePersonal: List<String>,
+    // id -> nombre, de GET /personnel-type.
+    tiposDePersonal: Map<Int, String>,
     salas: Map<Int, String>,
     cargandoSalas: Boolean,
     errorSalas: String?,
+    // id -> "Nombre (entrada – salida)", de GET /schedule.
     horarios: Map<Int, String>,
+    cargandoCatalogos: Boolean,
+    errorCatalogos: String?,
     correosRegistrados: Set<String>,
     onCancelar: () -> Unit,
-    onEmpleadoAgregado: (NuevoEmpleado) -> Unit,
+    onEmpleadoAgregado: (nombre: String) -> Unit,
     onReintentarSalas: () -> Unit,
+    onReintentarCatalogos: () -> Unit,
     onAgregarSala: (() -> Unit)?,
     viewModel: AgregarEmpleadoViewModel = viewModel(),
 ) {
     // Datos del empleado (rememberSaveable: no se pierden al girar el teléfono).
     var nombre by rememberSaveable { mutableStateOf("") }
-    var tipo by rememberSaveable { mutableStateOf<String?>(null) }
+    var tipoId by rememberSaveable { mutableStateOf<Int?>(null) }
     var salaId by rememberSaveable { mutableStateOf<Int?>(null) }
     var horarioId by rememberSaveable { mutableStateOf<Int?>(null) }
 
@@ -78,13 +83,21 @@ fun AgregarEmpleadoScreen(
     // Los errores se muestran a partir del primer intento de guardar.
     var mostrarErrores by rememberSaveable { mutableStateOf(false) }
 
-    val errorNombre = if (nombre.isBlank()) "Escribe el nombre completo" else null
-    val errorTipo = if (tipo == null) "Elige el tipo de personal" else null
+    // Una opción elegida solo cuenta si sigue en el catálogo que mandó la API.
+    val tipoSeleccionado = tipoId?.takeIf { it in tiposDePersonal }
     val salaSeleccionada = salaId?.takeIf { it in salas }
+    val horarioSeleccionado = horarioId?.takeIf { it in horarios }
+
+    val errorNombre = if (nombre.isBlank()) "Escribe el nombre completo" else null
+    val errorTipo = if (tipoSeleccionado == null) "Elige el tipo de personal" else null
     val errorSala = if (salaSeleccionada == null) "Elige la sala" else null
-    val errorHorario = if (horarioId == null) "Elige el turno" else null
-    // El usuario puede ser cualquier nombre (sin espacios); solo se pide que no esté vacío.
-    val errorCorreo = if (correo.isBlank()) "Escribe el correo del empleado" else null
+    val errorHorario = if (horarioSeleccionado == null) "Elige el turno" else null
+    // La API exige un correo con "@" (es con lo que el empleado inicia sesión).
+    val errorCorreo = when {
+        correo.isBlank() -> "Escribe el correo del empleado"
+        '@' !in correo || correo.startsWith('@') || correo.endsWith('@') -> "Escribe un correo válido"
+        else -> null
+    }
     val errorContrasena = if (contrasena.length < MIN_CARACTERES_CONTRASENA) {
         "La contraseña debe tener al menos $MIN_CARACTERES_CONTRASENA caracteres"
     } else {
@@ -94,17 +107,23 @@ fun AgregarEmpleadoScreen(
         errorNombre, errorTipo, errorSala, errorHorario, errorCorreo, errorContrasena,
     ).all { it == null }
 
-    // Cuando el ViewModel confirma que el usuario no existe, se entrega el empleado.
-    val empleadoListo = viewModel.empleadoListo
-    LaunchedEffect(empleadoListo) {
-        if (empleadoListo != null) {
+    // Cuando la API confirma el alta, se entrega el nombre y se regresa a Empleados.
+    val empleadoCreado = viewModel.empleadoCreado
+    LaunchedEffect(empleadoCreado) {
+        if (empleadoCreado != null) {
             viewModel.empleadoEntregado()
-            onEmpleadoAgregado(empleadoListo)
+            onEmpleadoAgregado(empleadoCreado)
         }
     }
 
-    val habilitado = !viewModel.verificando
+    val habilitado = !viewModel.guardando
     val colores = MaterialTheme.colorScheme
+    // Aviso cuando un catálogo de la base todavía no llega o no se pudo cargar.
+    val avisoCatalogos = when {
+        cargandoCatalogos -> "Cargando turnos y tipos de personal…"
+        errorCatalogos != null -> errorCatalogos
+        else -> null
+    }
 
     Column(
         modifier = Modifier
@@ -128,20 +147,30 @@ fun AgregarEmpleadoScreen(
             SelectorDesplegable(
                 etiqueta = "Turno",
                 opciones = horarios.values.toList(),
-                seleccion = horarioId?.let { horarios[it] }.orEmpty(),
+                seleccion = horarioSeleccionado?.let { horarios[it] }.orEmpty(),
                 onSeleccion = { horarioId = horarios.idDe(it) },
                 error = errorHorario.siSeMuestra(mostrarErrores),
-                textoVacio = "Matutino o vespertino",
+                textoVacio = if (horarios.isEmpty()) avisoCatalogos ?: "Sin turnos registrados" else "Elige el turno",
                 habilitado = habilitado,
             )
             SelectorDesplegable(
                 etiqueta = "Tipo de personal",
-                opciones = tiposDePersonal,
-                seleccion = tipo.orEmpty(),
-                onSeleccion = { tipo = it },
+                opciones = tiposDePersonal.values.toList(),
+                seleccion = tipoSeleccionado?.let { tiposDePersonal[it] }.orEmpty(),
+                onSeleccion = { tipoId = tiposDePersonal.idDe(it) },
                 error = errorTipo.siSeMuestra(mostrarErrores),
+                textoVacio = if (tiposDePersonal.isEmpty()) {
+                    avisoCatalogos ?: "Sin tipos de personal registrados"
+                } else {
+                    "Elige el tipo de personal"
+                },
                 habilitado = habilitado,
             )
+            if (errorCatalogos != null) {
+                TextButton(onClick = onReintentarCatalogos, enabled = habilitado) {
+                    Text("Reintentar turnos y tipos de personal")
+                }
+            }
             if (salas.isEmpty()) {
                 SinSalasRegistradas(
                     mensaje = when {
@@ -178,15 +207,16 @@ fun AgregarEmpleadoScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CampoFormulario(
-                etiqueta = "Usuario",
+                etiqueta = "Correo",
                 valor = correo,
                 onCambio = { texto ->
                     // Sin espacios; si cambia el correo, se quita el aviso de "ya existe".
                     correo = texto.filterNot { it.isWhitespace() }
-                    viewModel.limpiarErrorUsuario()
+                    viewModel.limpiarErrorCorreo()
                 },
-                error = viewModel.errorUsuario ?: errorCorreo.siSeMuestra(mostrarErrores),
-                ayuda = "Con este usuario el empleado iniciará sesión",
+                tipoTeclado = KeyboardType.Email,
+                error = viewModel.errorCorreo ?: errorCorreo.siSeMuestra(mostrarErrores),
+                ayuda = "Con este correo el empleado iniciará sesión",
                 habilitado = habilitado,
             )
             CampoFormulario(
@@ -227,16 +257,19 @@ fun AgregarEmpleadoScreen(
             Button(
                 onClick = {
                     mostrarErrores = true
-                    if (formularioValido) {
-                        viewModel.verificarYAgregar(
+                    if (formularioValido &&
+                        tipoSeleccionado != null && salaSeleccionada != null && horarioSeleccionado != null
+                    ) {
+                        viewModel.guardar(
                             token = token,
                             nuevo = NuevoEmpleado(
                                 nombre = nombre.trim(),
                                 correo = correo.lowercase(),
-                                occupation = tipo!!,
-                                roomId = salaSeleccionada!!,
-                                scheduleId = horarioId!!,
+                                tipoPersonalId = tipoSeleccionado,
+                                salaId = salaSeleccionada,
+                                turnoId = horarioSeleccionado,
                             ),
+                            contrasena = contrasena,
                             correosRegistrados = correosRegistrados,
                         )
                     }
@@ -244,7 +277,7 @@ fun AgregarEmpleadoScreen(
                 enabled = habilitado,
                 modifier = Modifier.weight(1f),
             ) {
-                if (viewModel.verificando) {
+                if (viewModel.guardando) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
@@ -256,9 +289,9 @@ fun AgregarEmpleadoScreen(
             }
         }
 
-        if (viewModel.verificando) {
+        if (viewModel.guardando) {
             Text(
-                text = "Verificando usuario… La primera consulta del día puede tardar hasta un minuto.",
+                text = "Guardando empleado en la base de datos…",
                 style = MaterialTheme.typography.bodySmall,
                 color = colores.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),

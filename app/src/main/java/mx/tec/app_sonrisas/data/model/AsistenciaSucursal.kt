@@ -2,6 +2,7 @@ package mx.tec.app_sonrisas.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeParseException
@@ -74,5 +75,12 @@ data class HorarioSucursal(
                 false
             }
         }
+    }
+
+    // Texto para mostrar el turno, por ejemplo "Matutino (07:00 – 15:00)": el nombre que
+    // tiene en la base y el horario de ese día (o del primero que tenga, si ese día no trabaja).
+    fun etiqueta(dia: DayOfWeek): String {
+        val horario = dias.firstOrNull { it.dia.diaSemana == dia } ?: dias.firstOrNull() ?: return nombre
+        return "$nombre (${horario.entrada.take(5)} – ${horario.salida.take(5)})"
     }
 }

@@ -149,8 +149,9 @@ fun PrincipalScreen(
             // Botón "+" de las secciones que permiten agregar algo.
             floatingActionButton = {
                 when (rutaActual) {
-                    Pantalla.Empleados.route -> BotonAgregar("Agregar empleado") {
-                        abrir(Pantalla.AgregarEmpleado)
+                    // Solo el Responsable puede dar de alta (write.employee.local).
+                    Pantalla.Empleados.route -> if (sesion.usuario?.roleId == NivelUsuario.RESPONSABLE) {
+                        BotonAgregar("Agregar empleado") { abrir(Pantalla.AgregarEmpleado) }
                     }
                     Pantalla.Salas.route -> if (sesion.usuario?.roleId == NivelUsuario.RESPONSABLE) {
                         BotonAgregar("Agregar sala") { abrir(Pantalla.AgregarSala) }

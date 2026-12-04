@@ -22,6 +22,9 @@ data class SesionUiState(
     val error: String? = null,
     val token: String? = null,
     val usuario: Usuario? = null,
+    // true desde que se toca "Cerrar sesión" hasta que la API invalida el token. Mientras,
+    // el login no debe tomar el token viejo como una sesión nueva.
+    val cerrandoSesion: Boolean = false,
 )
 
 class SesionViewModel(app: Application) : AndroidViewModel(app) {
@@ -81,7 +84,9 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
                     correo = usuario.correo,
                     rol = usuario.rol,
                 )
-                _estado.update { it.copy(cargando = false, token = token, usuario = usuario) }
+                _estado.update {
+                    it.copy(cargando = false, token = token, usuario = usuario, cerrandoSesion = false)
+                }
             } catch (e: HttpException) {
                 val mensaje = when (e.code()) {
                     400 -> "Escribe tu correo y tu contraseña"
@@ -100,8 +105,13 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cerrarSesion() {
+        val token = _estado.value.token
+        // Se marca en ese mismo instante: la pantalla de login aparece antes de que la API
+        // conteste, y si veía el token viejo regresaba sola a la app con la sesión anterior.
+        _estado.update { it.copy(cerrandoSesion = true) }
         viewModelScope.launch {
-            val token = _estado.value.token
+            // Primero se borra del teléfono, para que no la restaure si la app se cierra.
+            prefsRepo.cerrarSesion()
             // Posiblemente revisar si el cerrar sesion falla en el servidor, negar el cerrar sesion en general
             if (!token.isNullOrBlank()) {
                 try {
@@ -112,8 +122,10 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
                     android.util.Log.e("SesionViewModel", "Error al cerrar sesión en el servidor", e)
                 }
             }
-            prefsRepo.cerrarSesion()
-            _estado.value = SesionUiState(verificandoSesion = false)
+            // Si mientras tanto ya se inició otra sesión, esa no se toca.
+            _estado.update { actual ->
+                if (actual.token == token) SesionUiState(verificandoSesion = false) else actual
+            }
         }
     }
 }

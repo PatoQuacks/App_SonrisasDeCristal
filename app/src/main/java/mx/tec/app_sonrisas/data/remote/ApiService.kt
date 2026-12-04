@@ -4,14 +4,17 @@ import kotlinx.serialization.json.JsonObject
 import mx.tec.app_sonrisas.data.model.ActualizarPermisosCoordinadorRequest
 import mx.tec.app_sonrisas.data.model.AsistenciaPersonalResponse
 import mx.tec.app_sonrisas.data.model.AsistenciaSucursalResponse
+import mx.tec.app_sonrisas.data.model.BajaEmpleadoRequest
 import mx.tec.app_sonrisas.data.model.CapacitacionesEmpleadoResponse
 import mx.tec.app_sonrisas.data.model.CoordinadoresResponse
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionRequest
 import mx.tec.app_sonrisas.data.model.CrearCapacitacionResponse
+import mx.tec.app_sonrisas.data.model.CrearEmpleadoRequest
 import mx.tec.app_sonrisas.data.model.CrearIncidenciaRequest
 import mx.tec.app_sonrisas.data.model.CrearIncidenciaResponse
 import mx.tec.app_sonrisas.data.model.CrearSalaRequest
 import mx.tec.app_sonrisas.data.model.CrearSalaResponse
+import mx.tec.app_sonrisas.data.model.EmpleadoDetalleResponse
 import mx.tec.app_sonrisas.data.model.EmployeesDataResponse
 import mx.tec.app_sonrisas.data.model.HorariosSucursalResponse
 import mx.tec.app_sonrisas.data.model.IncidenciasResponse
@@ -25,9 +28,9 @@ import mx.tec.app_sonrisas.data.model.RegistroAsistenciaSucursalResponse
 import mx.tec.app_sonrisas.data.model.RegistroPersonalResponse
 import mx.tec.app_sonrisas.data.model.SalasResponse
 import mx.tec.app_sonrisas.data.model.TiposIncidenciaResponse
+import mx.tec.app_sonrisas.data.model.TiposPersonalResponse
 import mx.tec.app_sonrisas.data.model.TurnoPersonalResponse
 
-import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -111,6 +114,7 @@ interface ApiService {
         @Body capacitacion: CrearCapacitacionRequest,
     ): ApiResponse<CrearCapacitacionResponse>
 
+
     @GET("room")
     suspend fun listarSalas(@Header("Authorization") auth: String): ApiResponse<SalasResponse>
 
@@ -150,16 +154,28 @@ interface ApiService {
         @Body sala: CrearSalaRequest,
     ): ApiResponse<CrearSalaResponse>
 
-    // Protegida: busca un usuario por su correo.
-    //   200 -> el usuario ya existe
-    //   404 -> no existe
-    // RUTA PROPUESTA: si la API usa otra ruta para esto, solo cambien el texto de @GET.
-    // Se pide Response<Unit> porque solo importa el código de respuesta, no el cuerpo.
-    @GET("usuarios/{correo}")
-    suspend fun buscarUsuario(
+    // Alta de un empleado (solo Responsable). Correo repetido -> 409.
+    // Solo importa que se confirme: la lista se vuelve a pedir al regresar a Empleados.
+    @POST("employee")
+    suspend fun crearEmpleado(
         @Header("Authorization") auth: String,
-        @Path("correo") correo: String,
-    ): Response<Unit>
+        @Body datos: CrearEmpleadoRequest,
+    ): ApiResponse<JsonObject>
+
+    // Baja de un empleado (solo Responsable, de su sucursal). Ya no sale en GET /employee
+    // ni puede iniciar sesión; su asistencia e incidencias se conservan.
+    @POST("employee/{id}/termination")
+    suspend fun darDeBajaEmpleado(
+        @Header("Authorization") auth: String,
+        @Path("id") empleadoId: Int,
+        @Body datos: BajaEmpleadoRequest,
+    ): ApiResponse<JsonObject>
+
+    // Catálogo de tipos de personal (incluye el 0 "Unspecified", que no se puede asignar).
+    @GET("personnel-type")
+    suspend fun listarTiposPersonal(
+        @Header("Authorization") auth: String,
+    ): ApiResponse<TiposPersonalResponse>
 
     @GET("employee")
     suspend fun enlistarEmpleados(
@@ -176,6 +192,14 @@ interface ApiService {
         @Path("id") coordinadorId: Int,
         @Body datos: ActualizarPermisosCoordinadorRequest,
     ): ApiResponse<PermisosCoordinadorResponse>
+
+    // Un empleado por id (cualquier rol de la sucursal). Sirve para saber el nombre de
+    // quien registró una asistencia cuando no viene en la lista.
+    @GET("employee/{id}")
+    suspend fun obtenerEmpleado(
+        @Header("Authorization") auth: String,
+        @Path("id") empleadoId: Int,
+    ): ApiResponse<EmpleadoDetalleResponse>
 
     // Reportes del Director
     @GET("subsidiary")

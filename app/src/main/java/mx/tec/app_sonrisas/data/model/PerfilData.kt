@@ -35,5 +35,6 @@ fun PerfilData.toUsuario(): Usuario = Usuario(
     sucursal = subsidiary ?: subsidiaryId?.takeIf { it > 0 }?.let { id ->
         SucursalPerfil(id = id, nombre = subsidiaryName)
     },
+    salaId = roomId,
     permissions = permissions,
 )
