@@ -271,6 +271,7 @@ class PersonalViewModel(
 
     private var asistenciaSucursal by mutableStateOf<AsistenciaSucursalDia?>(null)
     private var consultaAsistencia: ConsultaAsistenciaSucursal? = null
+    private var consultaAsistenciaDenegada by mutableStateOf<ConsultaAsistenciaSucursal?>(null)
     private var versionConsulta = 0
     private val uuidsPendientes = mutableMapOf<MarcaPendiente, String>()
     var guardandoAsistenciaSucursal by mutableStateOf(false)
@@ -283,6 +284,7 @@ class PersonalViewModel(
         val consulta = ConsultaAsistenciaSucursal(token, sucursalId, fecha)
         if (consultaAsistencia != consulta) {
             asistenciaSucursal = null
+            consultaAsistenciaDenegada = null
             consultaAsistencia = consulta
             uuidsPendientes.clear()
         }
@@ -292,14 +294,25 @@ class PersonalViewModel(
             val filas = asistenciaRepository.obtenerAsistencia(token, sucursalId, fecha)
             if (version == versionConsulta && consultaAsistencia == consulta) {
                 asistenciaSucursal = resumirAsistenciaSucursal(fecha, filas)
+                consultaAsistenciaDenegada = null
             }
             true
         } catch (e: CancellationException) {
             throw e
+        } catch (e: HttpException) {
+            if (e.code() == 403 && version == versionConsulta && consultaAsistencia == consulta) {
+                consultaAsistenciaDenegada = consulta
+                asistenciaSucursal = null
+                uuidsPendientes.clear()
+            }
+            false
         } catch (_: Exception) {
             false
         }
     }
+
+    fun asistenciaDenegada(token: String?, sucursalId: Int?, fecha: LocalDate): Boolean =
+        consultaAsistenciaDenegada == ConsultaAsistenciaSucursal(token, sucursalId, fecha)
 
     suspend fun cargarHorariosAsistencia(token: String?) {
         horariosAsistencia = if (token.isNullOrBlank()) emptyList() else try {
@@ -428,7 +441,9 @@ class PersonalViewModel(
         guardandoAsistenciaSucursal = true
         viewModelScope.launch {
             val confirmadas = try {
-                if (asistenciaSucursal == null && consultaAsistencia == consulta && fecha == LocalDate.now(zona)) {
+                if (asistenciaSucursal == null && consultaAsistencia == consulta &&
+                    consultaAsistenciaDenegada != consulta && fecha == LocalDate.now(zona)
+                ) {
                     cargarAsistenciaSucursal(token, sucursalId, fecha)
                 }
                 if (fecha != LocalDate.now(zona)) {

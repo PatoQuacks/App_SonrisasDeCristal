@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import mx.tec.app_sonrisas.data.model.IncidenciaApi
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
 import mx.tec.app_sonrisas.ui.viewmodel.Coordinador
+import mx.tec.app_sonrisas.ui.viewmodel.PermisoCoordinador
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -51,8 +52,6 @@ private val formatoIncidente = DateTimeFormatter.ofPattern("dd MMM", Locale.forL
 @Composable
 fun CoordinadoresScreen(
     coordinadores: List<Coordinador>,
-    permisosActivos: Int,
-    totalPermisos: Int,
     cargando: Boolean,
     error: String?,
     incidentes: Map<Int, Result<List<IncidenciaApi>>>,
@@ -115,8 +114,6 @@ fun CoordinadoresScreen(
                     }
                     CoordinadorItem(
                         coordinador = coordinador,
-                        permisosActivos = permisosActivos,
-                        totalPermisos = totalPermisos,
                         abierto = abierto,
                         mostrarIncidentes = mostrarIncidentes,
                         incidentes = incidentes[coordinador.id],
@@ -140,8 +137,6 @@ fun CoordinadoresScreen(
 @Composable
 private fun CoordinadorItem(
     coordinador: Coordinador,
-    permisosActivos: Int,
-    totalPermisos: Int,
     abierto: Boolean,
     mostrarIncidentes: Boolean,
     incidentes: Result<List<IncidenciaApi>>?,
@@ -200,7 +195,7 @@ private fun CoordinadorItem(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Permisos: $permisosActivos de $totalPermisos activos",
+                        text = "Permisos: ${coordinador.permisosActivos?.size ?: "—"} de ${PermisoCoordinador.entries.size} activos",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colorTexto,
                         modifier = Modifier.weight(1f),

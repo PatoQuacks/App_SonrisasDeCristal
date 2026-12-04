@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -15,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -69,6 +73,7 @@ fun PrincipalNavHost(
     val personal: PersonalViewModel = viewModel()
     val empleado = usuario?.takeIf { it.roleId == NivelUsuario.EMPLEADO }
     val esResponsable = usuario?.roleId == NivelUsuario.RESPONSABLE
+    val esCoordinador = usuario?.roleId == NivelUsuario.COORDINADOR
     val sucursalId = usuario?.sucursal?.id
     val responsable: ResponsableViewModel = viewModel(key = "responsable-${usuario?.id}-$sucursalId")
     val zonaSucursal = usuario?.sucursal?.zonaId ?: ZoneId.systemDefault()
@@ -153,11 +158,11 @@ fun PrincipalNavHost(
             }
             val fecha = ahora.toLocalDate()
             val contexto = LocalContext.current
-            LaunchedEffect(token, sucursalId, fecha) {
-                if (!personal.cargarAsistenciaSucursal(token, sucursalId, fecha)) {
-                    Toast.makeText(contexto, "No se pudo actualizar la asistencia desde la API.", Toast.LENGTH_SHORT).show()
-                }
-            }
+            if (!mostrarContenidoAsistencia(
+                    personal, token, sucursalId, fecha, esCoordinador,
+                    "No se pudo actualizar la asistencia desde la API.",
+                )
+            ) return@composable
             LaunchedEffect(token) { personal.cargarHorariosAsistencia(token) }
             val abrirSalidas = {
                 if (navController.currentBackStackEntry == entrada) {
@@ -192,11 +197,11 @@ fun PrincipalNavHost(
                     delay(1_000L)
                 }
             }
-            LaunchedEffect(token, sucursalId, fecha) {
-                if (!personal.cargarAsistenciaSucursal(token, sucursalId, fecha)) {
-                    Toast.makeText(contexto, "No se pudo actualizar la lista de salidas.", Toast.LENGTH_SHORT).show()
-                }
-            }
+            if (!mostrarContenidoAsistencia(
+                    personal, token, sucursalId, fecha, esCoordinador,
+                    "No se pudo actualizar la lista de salidas.",
+                )
+            ) return@composable
             SalidasScreen(
                 fecha = fecha,
                 empleados = personal.empleadosConSalidaPendiente(fecha),
@@ -332,8 +337,6 @@ fun PrincipalNavHost(
             }
             CoordinadoresScreen(
                 coordinadores = responsable.coordinadores,
-                permisosActivos = responsable.permisosDemostracion.size,
-                totalPermisos = responsable.totalPermisos,
                 cargando = responsable.cargandoCoordinadores,
                 error = responsable.errorCoordinadores,
                 incidentes = responsable.incidentes,
@@ -361,18 +364,26 @@ fun PrincipalNavHost(
                 plantel = usuario?.sucursal?.nombre.orEmpty(),
             )
         }
-        composable(Pantalla.PermisosCoordinadores.route) {
+        composable(Pantalla.PermisosCoordinadores.route) { entrada ->
             val coordinador = responsable.coordinadorSeleccionado
             if (coordinador == null) {
                 LaunchedEffect(Unit) { navController.regresarA(Pantalla.Coordinadores) }
                 return@composable
             }
+            val contexto = LocalContext.current
             PermisosCoordinadoresScreen(
                 coordinador = coordinador,
-                gruposDePermisos = responsable.gruposDePermisos,
-                permisosIniciales = responsable.permisosDemostracion,
+                guardando = responsable.guardandoPermisos,
+                error = responsable.errorPermisos,
                 onCancelar = { navController.regresarA(Pantalla.Coordinadores) },
-                onGuardar = { navController.regresarA(Pantalla.Coordinadores) },
+                onGuardar = { activos ->
+                    responsable.guardarPermisos(token, coordinador.id, activos) {
+                        if (navController.currentBackStackEntry == entrada) {
+                            Toast.makeText(contexto, "Permisos actualizados", Toast.LENGTH_SHORT).show()
+                            navController.regresarA(Pantalla.Coordinadores)
+                        }
+                    }
+                },
             )
         }
         composable(Pantalla.AgregarEmpleado.route) {
@@ -456,4 +467,44 @@ fun PrincipalNavHost(
 
 
     }
+}
+
+@Composable
+private fun mostrarContenidoAsistencia(
+    personal: PersonalViewModel,
+    token: String?,
+    sucursalId: Int?,
+    fecha: LocalDate,
+    esCoordinador: Boolean,
+    mensajeError: String,
+): Boolean {
+    val contexto = LocalContext.current
+    var reintento by remember(token, sucursalId, fecha) { mutableIntStateOf(0) }
+    val cargaCorrecta = key(token, sucursalId, fecha, reintento) {
+        produceState<Boolean?>(null) {
+            val correcto = personal.cargarAsistenciaSucursal(token, sucursalId, fecha)
+            value = correcto
+            if (!correcto && !esCoordinador) {
+                Toast.makeText(contexto, mensajeError, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }.value
+    if (!esCoordinador) return true
+
+    val sinPermiso = personal.asistenciaDenegada(token, sucursalId, fecha)
+    if (!sinPermiso && cargaCorrecta == true) return true
+
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        when {
+            sinPermiso -> Text(
+                text = "No tienes permiso para ver esta pantalla. Habla con tu responsable.",
+                textAlign = TextAlign.Center,
+            )
+            cargaCorrecta == null -> CircularProgressIndicator()
+            else -> TextButton(onClick = { reintento++ }) {
+                Text("$mensajeError Toca para reintentar.", textAlign = TextAlign.Center)
+            }
+        }
+    }
+    return false
 }
