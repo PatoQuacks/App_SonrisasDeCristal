@@ -8,6 +8,8 @@ data class EmpleadoLocal(
     @PrimaryKey
     val id: Int,               // ID real del empleado en la API
     val nombre: String,
-    val trabajo: String,       // Puesto o rol (ej. Maestra, Cocinera)
-    val sucursalId: Int? = null
+    val trabajo: String,
+    val sucursalId: Int? = null,
+    val scheduleId: Int? = null,
+    val roomId: Int? = null
 )

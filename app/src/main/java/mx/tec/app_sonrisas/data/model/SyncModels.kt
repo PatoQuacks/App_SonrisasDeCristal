@@ -10,13 +10,12 @@ data class SyncRequest(
 
 @Serializable
 data class SyncItemRequest(
-    @SerialName("client_uuid") val clientUuid: String,
-    val type: String = "attendance",
+    val type: String,
     @SerialName("employee_id") val employeeId: Int,
     val status: String,
+    val reason: String? = null,
     @SerialName("occurred_at") val occurredAt: String,
-    @SerialName("work_date") val workDate: String,
-    val reason: String? = null
+    @SerialName("client_uuid") val clientUuid: String
 )
 
 @Serializable
@@ -26,10 +25,17 @@ data class SyncDataResponse(
 
 @Serializable
 data class SyncResultItem(
-    val index: Int,
+    val index: Int? = null,
     @SerialName("client_uuid") val clientUuid: String,
     val status: String,
-    val data: SyncResultAttendanceWrapper? = null
+    val data: SyncResultAttendanceWrapper? = null,
+    val error: SyncErrorDto? = null
+)
+
+@Serializable
+data class SyncErrorDto(
+    val code: String? = null,
+    val message: String? = null
 )
 
 @Serializable
@@ -39,13 +45,8 @@ data class SyncResultAttendanceWrapper(
 
 @Serializable
 data class SyncAttendanceDto(
-    val id: Int,
-    @SerialName("employee_id") val employeeId: Int,
-    val status: String,
-    @SerialName("registered_by") val registeredBy: Int? = null,
-    @SerialName("registered_at") val registeredAt: String? = null,
-    @SerialName("occurred_at") val occurredAt: String,
-    @SerialName("work_date") val workDate: String,
-    val reason: String? = null,
-    @SerialName("client_uuid") val clientUuid: String
+    val id: Int? = null,
+    @SerialName("employee_id") val employeeId: Int? = null,
+    val status: String? = null,
+    @SerialName("work_date") val workDate: String? = null
 )

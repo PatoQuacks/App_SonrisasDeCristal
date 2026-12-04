@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
 import mx.tec.app_sonrisas.ui.components.TituloSeccion
+import mx.tec.app_sonrisas.ui.viewmodel.AsistenciaOfflineViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.ResumenInicio
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter

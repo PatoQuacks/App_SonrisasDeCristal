@@ -9,14 +9,6 @@ import java.util.UUID
 
 @Entity(
     tableName = "asistencias",
-    foreignKeys = [
-        ForeignKey(
-            entity = EmpleadoLocal::class,
-            parentColumns = ["id"],
-            childColumns = ["employee_id"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
     indices = [Index("employee_id")]
 )
 data class AsistenciaLocal(
@@ -37,7 +29,7 @@ data class AsistenciaLocal(
     val registeredBy: Int? = null,
 
     @ColumnInfo(name = "registered_at")
-    val registeredAt: String? = null,
+    val registeredAt: String,
 
     @ColumnInfo(name = "occurred_at")
     val occurredAt: String,

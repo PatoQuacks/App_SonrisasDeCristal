@@ -29,8 +29,25 @@ interface AsistenciaDao {
     @Query("SELECT * FROM asistencias WHERE employee_id = :employeeId ORDER BY work_date DESC")
     fun obtenerPorEmpleado(employeeId: Int): Flow<List<AsistenciaLocal>>
 
-    @Query("SELECT * FROM asistencias WHERE sync = 0")
+    @Query("SELECT * FROM asistencias WHERE sync = 0 ORDER BY work_date ASC, occurred_at ASC")
     suspend fun pendientes(): List<AsistenciaLocal>
+
+    @Query(
+        "SELECT * FROM asistencias " +
+        "WHERE employee_id = :employeeId AND work_date = :workDate AND status != 'EXITED' " +
+        "LIMIT 1"
+    )
+    suspend fun obtenerEntradaPorEmpleadoYFecha(employeeId: Int, workDate: String): AsistenciaLocal?
+
+    @Query(
+        "SELECT * FROM asistencias " +
+        "WHERE employee_id = :employeeId AND work_date = :workDate AND status = 'EXITED' " +
+        "LIMIT 1"
+    )
+    suspend fun obtenerSalidaPorEmpleadoYFecha(employeeId: Int, workDate: String): AsistenciaLocal?
+
+    @Query("DELETE FROM asistencias WHERE sync = 1 AND work_date < :hoy")
+    suspend fun limpiarSincronizadasAnteriores(hoy: String)
 
     @Query("SELECT COUNT(*) FROM asistencias WHERE sync = 0")
     fun contarPendientes(): Flow<Int>
