@@ -34,6 +34,13 @@ interface AsistenciaDao {
 
     @Query(
         "SELECT * FROM asistencias " +
+        "WHERE sync = 0 AND (registered_by = :usuarioId OR registered_by IS NULL) " +
+        "ORDER BY work_date ASC, occurred_at ASC"
+    )
+    suspend fun pendientesDe(usuarioId: Int): List<AsistenciaLocal>
+
+    @Query(
+        "SELECT * FROM asistencias " +
         "WHERE employee_id = :employeeId AND work_date = :workDate AND status != 'EXITED' " +
         "LIMIT 1"
     )
@@ -49,8 +56,17 @@ interface AsistenciaDao {
     @Query("DELETE FROM asistencias WHERE sync = 1 AND work_date < :hoy")
     suspend fun limpiarSincronizadasAnteriores(hoy: String)
 
+    @Query("DELETE FROM asistencias WHERE sync = 1")
+    suspend fun limpiarSincronizadas()
+
     @Query("SELECT COUNT(*) FROM asistencias WHERE sync = 0")
     fun contarPendientes(): Flow<Int>
+
+    @Query(
+        "SELECT COUNT(*) FROM asistencias " +
+        "WHERE sync = 0 AND (registered_by = :usuarioId OR registered_by IS NULL)"
+    )
+    fun contarPendientesDe(usuarioId: Int): Flow<Int>
 
     @Query("UPDATE asistencias SET sync = 1, server_id = :serverId WHERE client_uuid = :clientUuid")
     suspend fun marcarSincronizada(clientUuid: String, serverId: Int?)

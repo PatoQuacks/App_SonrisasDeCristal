@@ -51,9 +51,21 @@ fun ConBannerSync(
                         TextButton(
                             enabled = !sincronizando && token.isNotBlank(),
                             onClick = {
-                                offline.sincronizarPendientes(token) { enviados ->
-                                    val msg = if (enviados > 0) "$enviados registros sincronizados"
-                                              else "No se pudo sincronizar. Revisa tu conexión."
+                                offline.sincronizarPendientesDetallado(token) { res ->
+                                    val msg = when {
+                                        res.errorRed ->
+                                            "Sin conexión. Se sincronizará al volver la red."
+                                        res.rechazados > 0 && res.sincronizados == 0 ->
+                                            "El servidor rechazó ${res.rechazados} registro(s)."
+                                        res.sincronizados > 0 && res.rechazados > 0 ->
+                                            "${res.sincronizados} sincronizados, ${res.rechazados} rechazados."
+                                        res.sincronizados == 1 ->
+                                            "1 registro sincronizado"
+                                        res.sincronizados > 1 ->
+                                            "${res.sincronizados} registros sincronizados"
+                                        else ->
+                                            "No había registros pendientes"
+                                    }
                                     Toast.makeText(contexto, msg, Toast.LENGTH_SHORT).show()
                                 }
                             },

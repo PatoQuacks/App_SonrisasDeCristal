@@ -23,6 +23,7 @@ import mx.tec.app_sonrisas.data.model.HorarioSucursal
 import mx.tec.app_sonrisas.data.model.aStatusApi
 import mx.tec.app_sonrisas.data.remote.RetrofitClient
 import mx.tec.app_sonrisas.data.repository.AsistenciaOfflineRepository
+import mx.tec.app_sonrisas.data.repository.ResultadoSync
 import java.time.LocalDate
 import java.time.ZoneId
 import mx.tec.app_sonrisas.ui.viewmodel.RegistroAsistencia
@@ -57,6 +58,10 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
 
     private val sucursalActual = MutableStateFlow<Int?>(null)
     private val fechaActual = MutableStateFlow(LocalDate.now().toString())
+    private val usuarioActual = MutableStateFlow<Int?>(null)
+
+    @Volatile
+    private var tokenActual: String = ""
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val empleadosSucursal: StateFlow<List<EmpleadoLocal>> = sucursalActual
@@ -81,6 +86,35 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
         fechaActual.value = fecha.toString()
     }
 
+    fun actualizarSesion(token: String, usuarioId: Int?) {
+        tokenActual = token
+        usuarioActual.value = usuarioId
+    }
+
+    fun sincronizarPendientesDetallado(
+        token: String,
+        usuarioId: Int? = usuarioActual.value,
+        onTerminado: (ResultadoSync) -> Unit = {},
+    ) {
+        if (token.isBlank()) {
+            onTerminado(ResultadoSync(errorRed = true))
+            return
+        }
+        if (!_sincronizando.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            val resultado = try {
+                val res = repo.enviarPendientesDetallado(token, usuarioId)
+                if (res.conflictos > 0) {
+                    repo.descargarAsistenciasDeHoy(token, sucursalActual.value)
+                }
+                res
+            } finally {
+                _sincronizando.value = false
+            }
+            onTerminado(resultado)
+        }
+    }
+
     fun sincronizarPendientes(token: String, onTerminado: (Int) -> Unit = {}) {
         if (token.isBlank() || _sincronizando.value) return
         viewModelScope.launch {
@@ -97,6 +131,7 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 repo.enviarPendientes(token)
                 repo.sincronizarEmpleados(token, sucursalId)
+                repo.descargarAsistenciasDeHoy(token, sucursalId)
             } finally { _sincronizando.value = false }
         }
     }

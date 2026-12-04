@@ -93,6 +93,7 @@ fun PrincipalNavHost(
     val incidencias: IncidenciasViewModel =
         viewModel(key = "incidencias-${usuario?.id}-$sucursalId")
     val offline: AsistenciaOfflineViewModel = viewModel()
+    offline.actualizarSesion(token ?: "", usuario?.id)
 
     NavHost(
         navController = navController,
@@ -150,7 +151,9 @@ fun PrincipalNavHost(
                 personal.actualizarInicio(token, sucursalId, fecha)
             }
             
-            offline.sincronizarTodo(token.orEmpty(), sucursalId)
+            LaunchedEffect(token, sucursalId) {
+                offline.sincronizarTodo(token.orEmpty(), sucursalId)
+            }
 
             ConBannerSync(offline = offline, token = token.orEmpty()) {
                 InicioScreen(

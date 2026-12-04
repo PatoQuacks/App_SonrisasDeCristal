@@ -14,6 +14,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import mx.tec.app_sonrisas.ui.screens.LoginScreen
 import mx.tec.app_sonrisas.ui.screens.PrincipalScreen
+import java.time.LocalDate
+import mx.tec.app_sonrisas.ui.viewmodel.AsistenciaOfflineViewModel
 import mx.tec.app_sonrisas.ui.viewmodel.SesionViewModel
 
 // Navegación de NIVEL 1: Login <-> Principal
@@ -23,6 +25,7 @@ fun AppNavigation() {
     // Así el token y el usuario siguen disponibles al pasar del login a la parte principal.
     val sesionViewModel: SesionViewModel = viewModel()
     val estado by sesionViewModel.estado.collectAsState()
+    val offlineVm: AsistenciaOfflineViewModel = viewModel()
 
     if (estado.verificandoSesion) {
         Box(
@@ -55,11 +58,11 @@ fun AppNavigation() {
             PrincipalScreen(
                 sesionViewModel = sesionViewModel,
                 onCerrarSesion = {
-                    // Borra el token y el usuario de memoria.
-                    sesionViewModel.cerrarSesion()
-                    navController.navigate(RutasApp.LOGIN) {
-                        // Saca la parte principal de la pila: con "atrás" no se regresa a ella.
-                        popUpTo(RutasApp.PRINCIPAL) { inclusive = true }
+                    offlineVm.actualizarSesion("", null)
+                    sesionViewModel.cerrarSesion(LocalDate.now()) {
+                        navController.navigate(RutasApp.LOGIN) {
+                            popUpTo(RutasApp.PRINCIPAL) { inclusive = true }
+                        }
                     }
                 }
             )
