@@ -4,15 +4,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import mx.tec.app_sonrisas.data.model.EstadoAsistenciaPersonal
 import mx.tec.app_sonrisas.data.model.IncidenciaApi
 import mx.tec.app_sonrisas.data.repository.AsistenciaSucursalRepository
 import mx.tec.app_sonrisas.data.repository.CoordinadoresRepository
 import retrofit2.HttpException
 import java.time.LocalDate
+
+private const val PERMISO_REGISTRAR_ASISTENCIA = "write.attendance.local"
+
+enum class PermisoCoordinador(val clave: String, val etiqueta: String) {
+    TOMAR_ASISTENCIA("read.attendance.local", "Tomar asistencia"),
+    CREAR_CAPACITACIONES("write.capacitation.local", "Crear capacitaciones"),
+    REGISTRAR_INCIDENCIAS("write.incident.local", "Registrar incidencias"),
+}
 
 data class Coordinador(
     val id: Int,
@@ -21,7 +31,13 @@ data class Coordinador(
     val empleadosACargo: Int?,
     val presentesHoy: Int?,
     val totalIncidentes: Int,
-)
+    val permisos: Map<String, Boolean>? = null,
+) {
+    val permisosActivos: Set<PermisoCoordinador>?
+        get() = permisos?.let { valores ->
+            PermisoCoordinador.entries.filter { valores[it.clave] == true }.toSet()
+        }
+}
 
 class ResponsableViewModel(
     private val repositorio: CoordinadoresRepository = CoordinadoresRepository(),
@@ -38,6 +54,10 @@ class ResponsableViewModel(
         private set
     var incidentes by mutableStateOf(emptyMap<Int, Result<List<IncidenciaApi>>>())
         private set
+    var guardandoPermisos by mutableStateOf(false)
+        private set
+    var errorPermisos by mutableStateOf<String?>(null)
+        private set
 
     private var ambito: Pair<String?, Int?>? = null
     private var coordinadorSeleccionadoId by mutableStateOf<Int?>(null)
@@ -45,26 +65,13 @@ class ResponsableViewModel(
     val coordinadorSeleccionado: Coordinador?
         get() = coordinadores.firstOrNull { it.id == coordinadorSeleccionadoId }
 
-    val gruposDePermisos = listOf(
-        "Personal" to listOf(
-            "Ver listado de empleados",
-            "Tomar asistencia",
-            "Registrar incidencias",
-            "Justificar faltas y retardos",
-        ),
-        "Turnos" to listOf("Editar turnos de su equipo"),
-        "Información" to listOf("Descargar reportes del día", "Ver datos personales"),
-    )
-    private val permisos = gruposDePermisos.flatMap { (_, lista) -> lista }
-    val totalPermisos = permisos.size
-    val permisosDemostracion = permisos.take(5).toSet()
-
     suspend fun cargarCoordinadores(token: String?, sucursalId: Int?, fecha: LocalDate) {
         val nuevoAmbito = token to sucursalId
         if (ambito != nuevoAmbito) {
             coordinadores = emptyList()
             incidentes = emptyMap()
             coordinadorSeleccionadoId = null
+            errorPermisos = null
             ambito = nuevoAmbito
         }
 
@@ -88,8 +95,12 @@ class ResponsableViewModel(
                             .groupBy { it.empleado.roomId }
                     }
                 }
+                val permisos = async {
+                    cargarDatoComplementario { repositorio.obtenerPermisos(token, sucursalId) }
+                }
                 val nombresTurnos = horarios.await().orEmpty()
                 val filasPorSala = asistenciaPorSala.await()
+                val permisosPorId = permisos.await().orEmpty()
                 val fechaTrabajo = fecha.toString()
 
                 lista.map { coordinador ->
@@ -110,6 +121,7 @@ class ResponsableViewModel(
                         empleadosACargo = filas?.distinctBy { it.empleado.id }?.size,
                         presentesHoy = presentes?.distinctBy { it.empleado.id }?.size,
                         totalIncidentes = coordinador.totalIncidentes,
+                        permisos = permisosPorId[coordinador.id],
                     )
                 }
             }
@@ -128,6 +140,61 @@ class ResponsableViewModel(
 
     fun seleccionarCoordinador(id: Int) {
         coordinadorSeleccionadoId = id
+        errorPermisos = null
+    }
+
+    fun guardarPermisos(
+        token: String?,
+        coordinadorId: Int,
+        activos: Set<PermisoCoordinador>,
+        onGuardado: () -> Unit,
+    ) {
+        val alcance = ambito ?: return
+        val coordinador = coordinadorSeleccionado ?: return
+        if (token.isNullOrBlank() || alcance.first != token || coordinador.id != coordinadorId ||
+            cargandoCoordinadores || guardandoPermisos
+        ) return
+
+        val permisosActuales = coordinador.permisos ?: return
+        val editables = PermisoCoordinador.entries
+        if (editables.none { (permisosActuales[it.clave] == true) != (it in activos) }) return
+
+        // El PUT reemplaza las denegaciones. Conserva las que la API devuelve fuera de la pantalla.
+        val clavesVisibles = PermisoCoordinador.entries.map { it.clave }.toSet()
+        val otrasDenegaciones = permisosActuales.filter { (clave, activo) ->
+            clave !in clavesVisibles && clave != PERMISO_REGISTRAR_ASISTENCIA && !activo
+        }.keys
+        val denegados = editables.filterNot { it in activos }.map { it.clave } + otrasDenegaciones
+
+        guardandoPermisos = true
+        errorPermisos = null
+        viewModelScope.launch {
+            val confirmados = try {
+                repositorio.actualizarPermisos(token, coordinadorId, denegados)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (ambito == alcance && coordinadorSeleccionadoId == coordinadorId) {
+                    errorPermisos = when ((e as? HttpException)?.code()) {
+                        401 -> "La sesión expiró. Vuelve a iniciar sesión."
+                        403 -> "Tu cuenta no tiene permiso para modificar estos permisos."
+                        404 -> "El coordinador ya no está disponible."
+                        400, 422 -> "La API rechazó los permisos seleccionados."
+                        else -> "No se pudieron confirmar los cambios. Intenta de nuevo."
+                    }
+                }
+                return@launch
+            } finally {
+                guardandoPermisos = false
+            }
+
+            if (ambito == alcance) {
+                coordinadores = coordinadores.map {
+                    if (it.id == coordinadorId) it.copy(permisos = confirmados) else it
+                }
+                if (coordinadorSeleccionadoId == coordinadorId) onGuardado()
+            }
+        }
     }
 
     suspend fun cargarIncidentes(token: String?, coordinadorId: Int) {

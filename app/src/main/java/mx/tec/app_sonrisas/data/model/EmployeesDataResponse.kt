@@ -9,4 +9,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class EmployeesDataResponse(
     val employees: List<Employee> = emptyList(),
+    val total: Int? = null,
 )

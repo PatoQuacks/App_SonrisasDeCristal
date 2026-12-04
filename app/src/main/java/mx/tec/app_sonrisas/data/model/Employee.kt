@@ -17,6 +17,7 @@ data class Employee(
     // Tipo de trabajo que hace el empleado (Asistente, Educadora, Cocina...).
     // Es null para director, responsable y coordinador: ellos no tienen esta etiqueta.
     @SerialName("personnel_type") val occupation: String? = null,
+    val permissions: Map<String, Boolean>? = null,
 )
 
 // Lo que se muestra entre paréntesis junto al nombre: su tipo de personal si lo tiene;

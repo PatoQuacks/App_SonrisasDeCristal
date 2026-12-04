@@ -17,3 +17,11 @@ data class CoordinadorApi(
     @SerialName("schedule_id") val turnoId: Int? = null,
     @SerialName("incident_count") val totalIncidentes: Int,
 )
+
+@Serializable
+data class ActualizarPermisosCoordinadorRequest(
+    @SerialName("denied_permissions") val permisosDenegados: List<String>,
+)
+
+@Serializable
+data class PermisosCoordinadorResponse(val permissions: Map<String, Boolean>)
