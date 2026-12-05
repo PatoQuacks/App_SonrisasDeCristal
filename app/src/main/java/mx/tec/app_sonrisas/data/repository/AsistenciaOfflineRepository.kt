@@ -56,8 +56,8 @@ class AsistenciaOfflineRepository(
         empleadoDao.obtenerPorSucursalYTurno(sucursalId, scheduleId)
 
     suspend fun limpiarSesionLocal() {
-        empleadoDao.limpiarTodos()
-        asistenciaDao.limpiarSincronizadas() // conserva siempre los sync = 0
+        empleadoDao.eliminarTodos()
+        asistenciaDao.limpiarSincronizadas()
     }
 
     suspend fun limpiarHistorialAnterior(hoy: String = LocalDate.now().toString()) {
@@ -88,11 +88,7 @@ class AsistenciaOfflineRepository(
                     roomId = emp.roomId
                 )
             }
-            if (sucursalId != null) {
-                empleadoDao.reemplazarPorSucursal(sucursalId, locales)
-            } else if (locales.isNotEmpty()) {
-                empleadoDao.insertarTodos(locales)
-            }
+            empleadoDao.reemplazarTodos(locales)
             true
         } catch (e: IOException) {
             false

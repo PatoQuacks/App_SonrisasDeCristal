@@ -58,6 +58,7 @@ fun AppNavigation() {
             PrincipalScreen(
                 sesionViewModel = sesionViewModel,
                 onCerrarSesion = {
+                    offlineVm.limpiarAlCerrarSesion()
                     offlineVm.actualizarSesion("", null)
                     sesionViewModel.cerrarSesion(LocalDate.now()) {
                         navController.navigate(RutasApp.LOGIN) {

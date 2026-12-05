@@ -50,6 +50,7 @@ import mx.tec.app_sonrisas.ui.components.ConBannerSync
 import mx.tec.app_sonrisas.ui.viewmodel.AsistenciaOfflineViewModel
 import mx.tec.app_sonrisas.data.model.aEstadoUi
 import mx.tec.app_sonrisas.ui.viewmodel.RegistroAsistencia
+import mx.tec.app_sonrisas.ui.viewmodel.EstadoAsistencia
 import mx.tec.app_sonrisas.ui.screens.director.ReporteAsistenciaScreen
 import mx.tec.app_sonrisas.ui.screens.director.SucursalesScreen
 import mx.tec.app_sonrisas.ui.screens.empleado.AsistenciaEmpleadoScreen
@@ -93,7 +94,10 @@ fun PrincipalNavHost(
     val incidencias: IncidenciasViewModel =
         viewModel(key = "incidencias-${usuario?.id}-$sucursalId")
     val offline: AsistenciaOfflineViewModel = viewModel()
-    offline.actualizarSesion(token ?: "", usuario?.id)
+    
+    LaunchedEffect(token, usuario?.id) {
+        offline.actualizarSesion(token.orEmpty(), usuario?.id)
+    }
 
     NavHost(
         navController = navController,
@@ -233,31 +237,63 @@ fun PrincipalNavHost(
         }
         composable(Pantalla.Salidas.route) {
             val contexto = LocalContext.current
-            val fecha by produceState(LocalDate.now(zonaSucursal), zonaSucursal) {
+            val ahora by produceState(LocalDateTime.now(zonaSucursal), zonaSucursal) {
                 while (true) {
-                    value = LocalDate.now(zonaSucursal)
+                    value = LocalDateTime.now(zonaSucursal).withNano(0)
                     delay(1_000L)
                 }
             }
-            if (!mostrarContenidoAsistencia(
+            val fecha = ahora.toLocalDate()
+            if (esCoordinador && !mostrarContenidoAsistencia(
                     personal, token, sucursalId, fecha, esCoordinador,
                     "No se pudo actualizar la lista de salidas.",
                 )
             ) return@composable
-            SalidasScreen(
-                fecha = fecha,
-                empleados = personal.empleadosConSalidaPendiente(fecha),
-                nombresRoles = personal.nombresRoles,
-                guardando = personal.guardandoAsistenciaSucursal,
-                onCancelar = { navController.popBackStack() },
-                onGuardar = { marcados, confirmar ->
-                    personal.guardarSalidasSucursal(token, sucursalId, fecha, zonaSucursal, marcados) { total, aviso ->
-                        val mensaje = aviso ?: if (total == 1) "Salida registrada" else "$total salidas registradas"
-                        Toast.makeText(contexto, mensaje, Toast.LENGTH_SHORT).show()
-                        if (total > 0) confirmar()
-                    }
-                },
-            )
+            
+            val empleadosRoom by offline.empleadosSucursal.collectAsStateWithLifecycle()
+            val asistenciasRoom by offline.asistenciasHoy.collectAsStateWithLifecycle()
+            val guardando by offline.guardando.collectAsStateWithLifecycle()
+
+            val idsConEntrada = asistenciasRoom
+                .filter { it.status == "ON_TIME" || it.status == "LATE" }
+                .map { it.employeeId }
+                .toSet()
+
+            val idsConSalida = asistenciasRoom
+                .filter { it.status == "EXITED" }
+                .map { it.employeeId }
+                .toSet()
+
+            val empleadosConSalidaPendiente = empleadosRoom.filter {
+                it.id in idsConEntrada && it.id !in idsConSalida
+            }
+
+            ConBannerSync(offline = offline, token = token.orEmpty()) {
+                SalidasScreen(
+                    fecha = fecha,
+                    empleados = empleadosConSalidaPendiente,
+                    guardando = guardando,
+                    onCancelar = { navController.popBackStack() },
+                    onGuardar = { marcados, confirmar ->
+                        val registros = marcados.associateWith {
+                            RegistroAsistencia(EstadoAsistencia.Ausente, "EXITED")
+                        }
+                        
+                        offline.registrarLote(
+                            registros = registros,
+                            token = token.orEmpty(), 
+                            registeredBy = usuario?.id, 
+                            fecha = fecha, 
+                            zona = zonaSucursal, 
+                            esperarSync = true
+                        ) { total ->
+                            val mensaje = if (total == 1) "Salida registrada" else "$total salidas registradas"
+                            Toast.makeText(contexto, mensaje, Toast.LENGTH_SHORT).show()
+                            if (total > 0) confirmar()
+                        }
+                    },
+                )
+            }
         }
         if (esResponsable || esCoordinador) {
             composable(Pantalla.AgregarCapacitacion.route) { entrada ->

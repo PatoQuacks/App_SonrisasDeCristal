@@ -2,6 +2,10 @@ package mx.tec.app_sonrisas.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,6 +90,12 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
         fechaActual.value = fecha.toString()
     }
 
+    fun limpiarAlCerrarSesion() {
+        viewModelScope.launch {
+            repo.limpiarSesionLocal()
+        }
+    }
+
     fun actualizarSesion(token: String, usuarioId: Int?) {
         tokenActual = token
         usuarioActual.value = usuarioId
@@ -161,10 +171,10 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
                 registros.forEach { (id, r) ->
                     repo.tomarAsistencia(
                         employeeId = id,
-                        status = r.estado.aStatusApi(),
+                        status = if (r.motivo == "EXITED") "EXITED" else r.estado.aStatusApi(),
                         registeredBy = registeredBy,
                         workDate = fecha.toString(),
-                        reason = r.motivo.trim().ifBlank { null },
+                        reason = if (r.motivo == "EXITED") null else r.motivo.trim().ifBlank { null },
                         zona = zona,
                     )
                     guardados++
@@ -198,5 +208,34 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    private val cm = app.getSystemService(ConnectivityManager::class.java)
+    private val callbackRed = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            val tk = tokenActual
+            if (tk.isNotBlank()) {
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(1_500L)
+                    sincronizarPendientesDetallado(tk)
+                }
+            }
+        }
+    }
+
+    init {
+        runCatching {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm?.registerNetworkCallback(request, callbackRed)
+        }.onFailure {
+            android.util.Log.w("SYNC_ROOM", "No se pudo registrar NetworkCallback", it)
+        }
+    }
+
+    override fun onCleared() {
+        runCatching { cm?.unregisterNetworkCallback(callbackRed) }
+        super.onCleared()
     }
 }

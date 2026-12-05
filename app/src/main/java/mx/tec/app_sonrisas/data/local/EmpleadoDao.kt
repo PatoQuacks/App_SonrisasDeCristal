@@ -44,6 +44,15 @@ interface EmpleadoDao {
     )
     fun buscarPorSucursal(sucursalId: Int, texto: String): Flow<List<EmpleadoLocal>>
 
+    @Query("DELETE FROM empleados")
+    suspend fun eliminarTodos()
+
+    @Transaction
+    suspend fun reemplazarTodos(empleados: List<EmpleadoLocal>) {
+        eliminarTodos()
+        insertarTodos(empleados)
+    }
+
     @Query("DELETE FROM empleados WHERE sucursalId = :sucursalId")
     suspend fun eliminarPorSucursal(sucursalId: Int)
 
