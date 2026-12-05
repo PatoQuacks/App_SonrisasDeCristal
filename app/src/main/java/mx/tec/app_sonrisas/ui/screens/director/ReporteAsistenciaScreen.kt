@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import mx.tec.app_sonrisas.data.aCsv
+import mx.tec.app_sonrisas.data.generarCsvDiario
 import mx.tec.app_sonrisas.data.guardarCsv
 import mx.tec.app_sonrisas.ui.viewmodel.DirectorViewModel
 
@@ -71,6 +71,10 @@ fun ReporteAsistenciaScreen(
 
     var expandedSucursal by remember { mutableStateOf(false) }
     var expandedMes by remember { mutableStateOf(false) }
+    
+    val fechaLocal = java.time.LocalDate.parse(uiState.fechaInicio)
+    val currentAnio = fechaLocal.year
+    val currentMes = fechaLocal.monthValue
 
     val opcionesDesdeApi = if (uiState.sucursales.isNotEmpty()) {
         uiState.sucursales.map { Pair(it.id, it.name) }
@@ -84,8 +88,18 @@ fun ReporteAsistenciaScreen(
     val listaMeses = uiState.mesesDisponibles
 
     val sucursalId = uiState.sucursalSeleccionada
+    
+    androidx.compose.runtime.LaunchedEffect(sucursalId, currentAnio, currentMes) {
+        viewModel.cargarReporteDiario(
+            token = "",
+            sucursalId = sucursalId,
+            anio = currentAnio,
+            mes = currentMes
+        )
+    }
 
-    val rotacionesFiltradas = if (sucursalId == null) {
+    val sucursalSeleccionadaId = uiState.sucursalSeleccionada
+    val rotacionesFiltradas = if (sucursalSeleccionadaId == null) {
         uiState.rotaciones
     } else {
         uiState.rotaciones.filter { it.subsidiaryId == sucursalId }
@@ -151,31 +165,10 @@ fun ReporteAsistenciaScreen(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
         if (uri != null) {
-            val csv = filasCsv.aCsv(
-                listOf(
-                    "Estancia",
-                    "Responsable",
-                    "Mes",
-                    "Faltas totales",
-                    "Retardos",
-                    "Altas",
-                    "Bajas",
-                    "Presentes hoy",
-                    "Personal requerido"
-                )
-            ) { fila ->
-                listOf(
-                    fila.estancia,
-                    fila.responsable,
-                    fila.mes,
-                    fila.faltas,
-                    fila.retardos,
-                    fila.altas,
-                    fila.bajas,
-                    fila.presentesHoy,
-                    fila.requeridos
-                )
-            }
+            val csv = generarCsvDiario(
+                dias = uiState.reporteDiario,
+                total = uiState.reporteTotal
+            )
             scope.launch {
                 guardarCsv(context, uri, csv)
                 Toast.makeText(context, "Reporte guardado", Toast.LENGTH_SHORT).show()
@@ -337,6 +330,10 @@ fun ReporteAsistenciaScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
+            val puedeDescargar = sucursalSeleccionadaId != null &&
+                !uiState.cargandoReporteDiario &&
+                uiState.reporteDiario.isNotEmpty()
+
             Button(
                 onClick = {
                     val mesSlug = uiState.mesSeleccionadoFiltro
@@ -344,7 +341,7 @@ fun ReporteAsistenciaScreen(
                         .replace(" ", "_")
                     crearArchivo.launch("reporte_$mesSlug.csv")
                 },
-                enabled = filasCsv.isNotEmpty() && !uiState.cargando,
+                enabled = puedeDescargar,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -355,7 +352,11 @@ fun ReporteAsistenciaScreen(
                 )
             ) {
                 Text(
-                    text = "Descargar reporte",
+                    text = if (sucursalSeleccionadaId == null) {
+                        "Selecciona una estancia para descargar"
+                    } else {
+                        "Descargar reporte"
+                    },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )

@@ -187,6 +187,7 @@ class PersonalViewModel(
                     401 -> "Tu sesión expiró. Vuelve a iniciar sesión."
                     else -> "No se pudieron cargar los tipos de personal y los turnos."
                 }
+                errorEmpleados = e.localizedMessage ?: e.message ?: e.toString()
             } finally {
                 cargandoCatalogos = false
             }

@@ -104,7 +104,7 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun cerrarSesion() {
+    fun cerrarSesion(hoy: java.time.LocalDate, onListo: () -> Unit = {}) {
         val token = _estado.value.token
         // Se marca en ese mismo instante: la pantalla de login aparece antes de que la API
         // conteste, y si veía el token viejo regresaba sola a la app con la sesión anterior.
@@ -112,20 +112,18 @@ class SesionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // Primero se borra del teléfono, para que no la restaure si la app se cierra.
             prefsRepo.cerrarSesion()
-            // Posiblemente revisar si el cerrar sesion falla en el servidor, negar el cerrar sesion en general
             if (!token.isNullOrBlank()) {
                 try {
-                    // Para pruebas de invalidacion de token
-                    // android.util.Log.d("Pruebas", "Token a invalidar: $token")
                     authRepo.cerrarSesion(token)
                 } catch (e: Exception) {
-                    android.util.Log.e("SesionViewModel", "Error al cerrar sesión en el servidor", e)
+                    // Ignorar error al cerrar sesión
                 }
             }
             // Si mientras tanto ya se inició otra sesión, esa no se toca.
             _estado.update { actual ->
                 if (actual.token == token) SesionUiState(verificandoSesion = false) else actual
             }
+            onListo()
         }
     }
 }

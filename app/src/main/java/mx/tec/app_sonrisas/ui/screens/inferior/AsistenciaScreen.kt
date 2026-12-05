@@ -48,9 +48,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
-import mx.tec.app_sonrisas.data.model.Employee
+import mx.tec.app_sonrisas.data.local.EmpleadoLocal
 import mx.tec.app_sonrisas.data.model.HorarioSucursal
-import mx.tec.app_sonrisas.data.model.puesto
 import mx.tec.app_sonrisas.ui.viewmodel.EstadoAsistencia
 import mx.tec.app_sonrisas.ui.viewmodel.RegistroAsistencia
 import java.time.LocalDateTime
@@ -62,10 +61,9 @@ private const val TURNO_ACTUAL = -1
 
 @Composable
 fun AsistenciaScreen(
-    empleados: List<Employee>,
+    empleados: List<EmpleadoLocal>,
     horarios: List<HorarioSucursal>,
     ahora: LocalDateTime,
-    nombresRoles: Map<Int, String>,
     asistenciaGuardada: Map<Int, RegistroAsistencia>,
     guardando: Boolean,
     onCancelar: () -> Unit,
@@ -203,7 +201,7 @@ fun AsistenciaScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${empleado.name}\n(${empleado.puesto(nombresRoles)})",
+                        text = "${empleado.nombre}\n(${empleado.trabajo})",
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,

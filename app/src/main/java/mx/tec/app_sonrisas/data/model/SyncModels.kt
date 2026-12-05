@@ -1,0 +1,52 @@
+package mx.tec.app_sonrisas.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class SyncRequest(
+    val items: List<SyncItemRequest>
+)
+
+@Serializable
+data class SyncItemRequest(
+    val type: String,
+    @SerialName("employee_id") val employeeId: Int,
+    val status: String,
+    val reason: String? = null,
+    @SerialName("occurred_at") val occurredAt: String,
+    @SerialName("client_uuid") val clientUuid: String
+)
+
+@Serializable
+data class SyncDataResponse(
+    val results: List<SyncResultItem> = emptyList()
+)
+
+@Serializable
+data class SyncResultItem(
+    val index: Int? = null,
+    @SerialName("client_uuid") val clientUuid: String,
+    val status: String,
+    val data: SyncResultAttendanceWrapper? = null,
+    val error: SyncErrorDto? = null
+)
+
+@Serializable
+data class SyncErrorDto(
+    val code: String? = null,
+    val message: String? = null
+)
+
+@Serializable
+data class SyncResultAttendanceWrapper(
+    val attendance: SyncAttendanceDto? = null
+)
+
+@Serializable
+data class SyncAttendanceDto(
+    val id: Int? = null,
+    @SerialName("employee_id") val employeeId: Int? = null,
+    val status: String? = null,
+    @SerialName("work_date") val workDate: String? = null
+)

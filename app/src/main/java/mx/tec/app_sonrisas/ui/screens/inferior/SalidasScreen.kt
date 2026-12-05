@@ -27,16 +27,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import mx.tec.app_sonrisas.data.model.Employee
-import mx.tec.app_sonrisas.data.model.puesto
+import mx.tec.app_sonrisas.data.local.EmpleadoLocal
 import mx.tec.app_sonrisas.ui.components.EncabezadoPantalla
 import java.time.LocalDate
 
 @Composable
 fun SalidasScreen(
     fecha: LocalDate,
-    empleados: List<Employee>,
-    nombresRoles: Map<Int, String>,
+    empleados: List<EmpleadoLocal>,
     guardando: Boolean,
     onCancelar: () -> Unit,
     onGuardar: (Set<Int>, onConfirmado: () -> Unit) -> Unit,
@@ -92,8 +90,8 @@ fun SalidasScreen(
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 items(empleados, key = { it.id }) { empleado ->
-                    val nombre = "${empleado.name} (#${empleado.id})"
-                    val rol = empleado.puesto(nombresRoles)
+                    val nombre = "${empleado.nombre} (#${empleado.id})"
+                    val rol = empleado.trabajo
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
