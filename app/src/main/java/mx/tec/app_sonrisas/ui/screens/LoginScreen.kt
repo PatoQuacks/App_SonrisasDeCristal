@@ -145,7 +145,7 @@ fun LoginScreen(
             if (estado.cargando) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Si el servidor estaba dormido, la primera vez puede tardar hasta un minuto.",
+                    "Iniciando sesión, espere un momento...",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
