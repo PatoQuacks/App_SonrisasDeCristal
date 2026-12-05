@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -31,6 +33,13 @@ import mx.tec.app_sonrisas.data.repository.ResultadoSync
 import java.time.LocalDate
 import java.time.ZoneId
 import mx.tec.app_sonrisas.ui.viewmodel.RegistroAsistencia
+
+sealed interface EstadoBannerSync {
+    data object Oculto : EstadoBannerSync
+    data class OfflineEsperando(val pendientes: Int) : EstadoBannerSync
+    data object Sincronizando : EstadoBannerSync
+    data object Sincronizado : EstadoBannerSync
+}
 
 class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -59,6 +68,11 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _guardando = MutableStateFlow(false)
     val guardando: StateFlow<Boolean> = _guardando.asStateFlow()
+
+    private val _estadoBanner = MutableStateFlow<EstadoBannerSync>(EstadoBannerSync.Oculto)
+    val estadoBanner: StateFlow<EstadoBannerSync> = _estadoBanner.asStateFlow()
+
+    private var jobOcultarBanner: Job? = null
 
     private val sucursalActual = MutableStateFlow<Int?>(null)
     private val fechaActual = MutableStateFlow(LocalDate.now().toString())
@@ -103,7 +117,7 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sincronizarPendientesDetallado(
         token: String,
-        usuarioId: Int? = usuarioActual.value,
+        usuarioId: Int? = null,
         onTerminado: (ResultadoSync) -> Unit = {},
     ) {
         if (token.isBlank()) {
@@ -111,6 +125,13 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!_sincronizando.compareAndSet(false, true)) return
+
+        val pendientesAntes = pendientesCount.value
+        if (pendientesAntes > 0) {
+            jobOcultarBanner?.cancel()
+            _estadoBanner.value = EstadoBannerSync.Sincronizando
+        }
+
         viewModelScope.launch {
             val resultado = try {
                 val res = repo.enviarPendientesDetallado(token, usuarioId)
@@ -122,6 +143,17 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
                 res
             } finally {
                 _sincronizando.value = false
+            }
+            
+            if (pendientesAntes > 0 && pendientesCount.value == 0) {
+                _estadoBanner.value = EstadoBannerSync.Sincronizado
+                jobOcultarBanner?.cancel()
+                jobOcultarBanner = viewModelScope.launch {
+                    delay(2000L)
+                    if (_estadoBanner.value == EstadoBannerSync.Sincronizado) {
+                        _estadoBanner.value = EstadoBannerSync.Oculto
+                    }
+                }
             }
             onTerminado(resultado)
         }
@@ -179,6 +211,12 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     guardados++
                 }
+
+                // Dispara el estado offline/esperando localmente
+                val tk = tokenActual
+                if (tk.isNotBlank() && _estadoBanner.value == EstadoBannerSync.Oculto) {
+                    _estadoBanner.value = EstadoBannerSync.OfflineEsperando(pendientesCount.value + registros.size)
+                }
                 if (esperarSync && token.isNotBlank()) {
                     val res = withTimeoutOrNull(8_000L) {
                         repo.enviarPendientesDetallado(token, registeredBy)
@@ -210,15 +248,28 @@ class AsistenciaOfflineViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _hayInternet = MutableStateFlow(true)
+    val hayInternet: StateFlow<Boolean> = _hayInternet.asStateFlow()
+
     private val cm = app.getSystemService(ConnectivityManager::class.java)
     private val callbackRed = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            _hayInternet.value = true
             val tk = tokenActual
             if (tk.isNotBlank()) {
                 viewModelScope.launch {
-                    kotlinx.coroutines.delay(1_500L)
+                    delay(1_500L)
                     sincronizarPendientesDetallado(tk)
                 }
+            }
+        }
+        
+        override fun onLost(network: Network) {
+            _hayInternet.value = false
+            val tk = tokenActual
+            if (tk.isNotBlank()) {
+                jobOcultarBanner?.cancel()
+                _estadoBanner.value = EstadoBannerSync.OfflineEsperando(pendientesCount.value)
             }
         }
     }

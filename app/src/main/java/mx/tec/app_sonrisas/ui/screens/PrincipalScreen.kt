@@ -9,7 +9,16 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import mx.tec.app_sonrisas.ui.components.PantallaSinConexion
+import mx.tec.app_sonrisas.ui.components.rememberHayInternet
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberDrawerState
@@ -43,6 +52,9 @@ fun PrincipalScreen(
 ) {
     // Datos de la sesión (token y usuario) que dejó el login.
     val sesion by sesionViewModel.estado.collectAsState()
+    val hayInternet = rememberHayInternet()
+    val esEncargado = sesion.usuario?.roleId == mx.tec.app_sonrisas.navigation.NivelUsuario.RESPONSABLE
+    val bloquearSinConexion = !hayInternet && !esEncargado
 
     // NavController propio de la parte principal (distinto al de AppNavigation).
     val navController = rememberNavController()
@@ -124,7 +136,7 @@ fun PrincipalScreen(
                         null
                     },
                     acciones = {
-                        if (rutaActual == Pantalla.Empleados.route) {
+                        if (!bloquearSinConexion && rutaActual == Pantalla.Empleados.route) {
                             Button(
                                 onClick = {
                                     navController.navigate(Pantalla.Asistencia.route) {
@@ -148,23 +160,36 @@ fun PrincipalScreen(
             },
             // Botón "+" de las secciones que permiten agregar algo.
             floatingActionButton = {
-                when (rutaActual) {
-                    // Solo el Responsable puede dar de alta (write.employee.local).
-                    Pantalla.Empleados.route -> if (sesion.usuario?.roleId == NivelUsuario.RESPONSABLE) {
-                        BotonAgregar("Agregar empleado") { abrir(Pantalla.AgregarEmpleado) }
-                    }
-                    Pantalla.Salas.route -> if (sesion.usuario?.roleId == NivelUsuario.RESPONSABLE) {
-                        BotonAgregar("Agregar sala") { abrir(Pantalla.AgregarSala) }
+                if (!bloquearSinConexion) {
+                    when (rutaActual) {
+                        Pantalla.Empleados.route -> if (sesion.usuario?.roleId == NivelUsuario.RESPONSABLE) {
+                            BotonAgregar("Agregar empleado") { abrir(Pantalla.AgregarEmpleado) }
+                        }
+                        Pantalla.Salas.route -> if (sesion.usuario?.roleId == NivelUsuario.RESPONSABLE) {
+                            BotonAgregar("Agregar sala") { abrir(Pantalla.AgregarSala) }
+                        }
                     }
                 }
             },
         ) { innerPadding ->
-            PrincipalNavHost(
-                navController = navController,
-                usuario = sesion.usuario,
-                token = sesion.token,
-                modifier = Modifier.padding(innerPadding),
-            )
+            val hayInternet = rememberHayInternet()
+            val esEncargado = sesion.usuario?.roleId == mx.tec.app_sonrisas.navigation.NivelUsuario.RESPONSABLE
+            
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                PrincipalNavHost(
+                    navController = navController,
+                    usuario = sesion.usuario,
+                    token = sesion.token,
+                )
+
+                if (!hayInternet && !esEncargado) {
+                    PantallaSinConexion()
+                }
+            }
         }
     }
 }
